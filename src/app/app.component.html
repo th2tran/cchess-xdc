@@ -1,0 +1,58 @@
+<header>
+  <a class="brand" href="#"><span>將</span><div>Chinese Chess<small>THE ART OF XIANGQI</small></div></a>
+  <div class="header-actions">
+    <button (click)="settingsDialog.showModal()">Game settings</button>
+    @if (mode !== 'computer' && game) {
+      <button (click)="lobbyDialog.showModal()">Rooms &amp; matches</button>
+    }
+  </div>
+</header>
+<main>
+  <nav aria-label="Game mode">
+    @for (option of modes; track option.id) {
+      <button (click)="selectMode(option.id)" [class.active]="mode === option.id" [attr.aria-pressed]="mode === option.id">{{ option.label }}</button>
+    }
+  </nav>
+  @if (error) {
+    <div role="alert" class="error">{{ error }} <button (click)="error = ''" aria-label="Dismiss error">×</button></div>
+  }
+  @if (soundNotice) { <p role="status" class="notice">{{ soundNotice }}</p> }
+  @if (!ready) { <p role="status" class="notice">Loading game and chat history…</p> }
+  @if (network.pending) { <p role="status" class="notice">Waiting for chat confirmation…</p> }
+  <dialog #settingsDialog aria-labelledby="settings-title">
+    <div class="dialog-heading"><h2 id="settings-title">Game settings</h2><button (click)="settingsDialog.close()" aria-label="Close game settings">×</button></div>
+    @if (mode === 'computer') {
+      <app-computer-setup [level]="level" [side]="human" (levelChanged)="setLevel($event)" (sideChanged)="setSide($event)" />
+    }
+    <div class="dialog-actions">
+      <button (click)="toggleSound()" [attr.aria-pressed]="sound.enabled()"
+        [attr.aria-label]="sound.enabled() ? 'Mute move sounds' : 'Enable move sounds'">
+        Sound {{ sound.enabled() ? 'on' : 'off' }}
+      </button>
+    </div>
+  </dialog>
+  <dialog #lobbyDialog aria-labelledby="lobby-title">
+    <div class="dialog-heading"><h2 id="lobby-title">Rooms &amp; matches</h2><button (click)="lobbyDialog.close()" aria-label="Close rooms and matches">×</button></div>
+    @if (mode !== 'computer' && game) {
+      <ng-container *ngTemplateOutlet="lobby" />
+    }
+  </dialog>
+  @if (mode !== 'computer' && !game) {
+    <ng-container *ngTemplateOutlet="lobby" />
+  }
+  <ng-template #lobby>
+    @if (mode !== 'computer') {
+      <app-network-lobby [mode]="mode" [rooms]="rooms" [room]="room" [matchId]="matchId"
+        [player]="network.player" [pending]="!!network.pending || !ready" [demo]="network.demo"
+        (create)="createRoom($event)" (selectRoom)="chooseRoom($event)" (selectMatch)="chooseMatch($event)"
+        (join)="joinRoom()" (start)="startRoom()" />
+    }
+  </ng-template>
+  @if (game; as current) {
+    <app-game-screen [game]="current" [mode]="mode" [side]="mySide" [redName]="redName" [blackName]="blackName"
+      [flipped]="flipped" [selected]="selected" [busy]="busy" [pending]="!!network.pending"
+      [hint]="hint" [hintThinking]="hintThinking"
+      (squareSelected)="play($event)" (action)="gameAction($event)" />
+  }
+  <footer>Chinese Chess v{{ version }} · Wukong Xiangqi by Code Monkey King <span>Thoughtful moves. Worthy opponents.</span></footer>
+</main>

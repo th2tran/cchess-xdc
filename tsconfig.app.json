@@ -1,0 +1,7 @@
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": { "noEmit": false, "outDir": "./out-tsc/app", "types": [] },
+  "files": ["src/main.ts"],
+  "include": ["vendor/*.d.ts"],
+  "exclude": ["src/**/*.test.ts", "src/**/*.spec.ts", "src/app/core/engine.worker.ts"]
+}

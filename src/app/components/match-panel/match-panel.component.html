@@ -1,0 +1,35 @@
+<aside class="panel game-panel">
+  <p class="eyebrow">THE MATCH</p><h2 aria-live="polite">{{ status }}</h2>
+  <p>{{ game().result ? 'Start a new game or explore another match.' : side() ? 'You play ' + side() + '. Select a piece, then its destination.' : 'Spectating this match.' }}</p>
+  <div class="actions">
+    @if (mode() === 'computer') {
+      <button (click)="action.emit('hint')" [disabled]="!!game().result || busy() || pending() || game().turn !== side()">Move hint</button>
+      <button (click)="action.emit('undo')" [disabled]="!game().moves.length || busy()">Take back</button>
+      @if (!busy() && !game().result && game().turn !== side()) { <button (click)="action.emit('retry')">Retry engine</button> }
+    }
+    <button (click)="recordDialog.showModal()">Match options <span>({{ game().moves.length }})</span></button>
+  </div>
+  @if (mode() === 'computer' && hint()) {
+    <p role="status" class="notice">Suggested move: {{ hint().slice(0, 2) }} → {{ hint().slice(2) }}. Select the highlighted destination to play it, or choose another move.</p>
+  }
+  <dialog #recordDialog aria-labelledby="record-title">
+    <div class="dialog-heading"><h2 id="record-title">Match options</h2><button (click)="recordDialog.close()" aria-label="Close match options">×</button></div>
+    <div class="actions dialog-actions">
+      <button (click)="action.emit('flip'); recordDialog.close()">Flip board</button>
+      <button (click)="action.emit('resign'); recordDialog.close()" [disabled]="!!game().result || !side() || pending()">Resign</button>
+      @if (mode() === 'computer') {
+        <button (click)="action.emit('new'); recordDialog.close()">New game</button>
+      }
+    </div>
+    <h3>Move record <span>{{ game().moves.length }} plies</span></h3>
+    <ol class="moves">
+      @for (move of game().moves; track $index) {
+        <li><span>{{ $index % 2 === 0 ? 'Red' : 'Black' }}</span> {{ move.slice(0, 2) }} → {{ move.slice(2) }}</li>
+      } @empty { <li class="empty">The river is quiet. Make the first move.</li> }
+    </ol>
+    <details><summary>How to play</summary>
+      <p>Red moves first. Capture or trap the opposing general; having no legal moves is a loss, even without check. Generals stay in their palaces and cannot face each other. Horses can be blocked; elephants cannot cross the river. Cannons capture over exactly one piece. Pawns gain sideways movement after crossing.</p>
+      <p>House rules: threefold repetition and 120 plies without a capture or pawn move are draws. Tournament scoring: win 1, draw ½, loss 0.</p>
+    </details>
+  </dialog>
+</aside>

@@ -1,0 +1,10 @@
+node_modules/
+build/
+dist/*.xdc
+*.xdc
+.idea/
+.angular/
+out-tsc/
+playwright-report/
+test-results/
+/dist/

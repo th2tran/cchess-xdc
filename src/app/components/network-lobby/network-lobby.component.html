@@ -1,0 +1,44 @@
+<div class="network-layout">
+  <section class="panel lobby">
+    <p class="eyebrow">{{ mode() === 'duel' ? 'A FRIEND ACROSS THE RIVER' : 'EVERY PLAYER. EVERY MATCH.' }}</p>
+    <h2>{{ mode() === 'duel' ? 'Network 1-on-1' : 'Round-robin tournament' }}</h2>
+    <p>{{ demo() ? 'Browser demo: open another tab on this origin to join. Real network play runs inside a Webxdc chat.' : 'Everyone in this chat can join. Updates also sync when players come back online.' }}</p>
+    <form (submit)="$event.preventDefault(); create.emit(title.value)">
+      <label>Room name<input #title maxlength="80" placeholder="Friendly match or Chinese Chess Cup" required></label>
+      <button class="primary" [disabled]="pending()">Create {{ mode() === 'duel' ? 'match' : 'tournament' }}</button>
+    </form>
+    <div class="room-list">
+      @for (r of rooms(); track r.id) {
+        <button (click)="selectRoom.emit(r.id)" [class.chosen]="r.id === room()?.id">
+          <strong>{{ r.title }}</strong><span>{{ r.players.length }} players · {{ r.started ? 'In progress' : 'Open lobby' }}</span>
+        </button>
+      } @empty { <p class="empty">No rooms yet. Create one and invite your chat.</p> }
+    </div>
+  </section>
+  @if (room(); as r) {
+    <section class="panel lobby">
+      <p class="eyebrow">ROOM</p><h2>{{ r.title }}</h2>
+      <p>@for (p of r.players; track p.id) { <span>{{ p.name }}{{ p.id === r.host ? ' (host)' : '' }} · </span> }</p>
+      @if (!r.started) {
+        <p>{{ r.kind === 'duel' ? 'Two players' : '2–8 players' }}. The host locks the roster when starting.</p>
+        <div class="actions">
+          <button (click)="join.emit()" [disabled]="joined || full || pending()">Join room</button>
+          <button class="primary" (click)="start.emit()" [disabled]="r.host !== player().id || r.players.length < 2 || pending()">Start</button>
+        </div>
+      } @else {
+        <h3>{{ complete ? 'Final standings' : 'Standings' }}</h3>
+        <table><thead><tr><th>Player</th><th>Played</th><th>Points</th></tr></thead>
+          <tbody>@for (s of scores; track s.player.id) { <tr><td>{{ s.player.name }}</td><td>{{ s.played }}</td><td>{{ s.points }}</td></tr> }</tbody>
+        </table>
+        <h3>Matches</h3>
+        <div class="room-list">
+          @for (m of r.matches; track m.id) {
+            <button (click)="selectMatch.emit(m.id)" [class.chosen]="m.id === matchId()">
+              <strong>{{ m.red.name }} vs {{ m.black.name }}</strong><span>{{ status(m.game) }} · {{ isParticipant(m) ? 'Your match' : 'Watch' }}</span>
+            </button>
+          }
+        </div>
+      }
+    </section>
+  }
+</div>

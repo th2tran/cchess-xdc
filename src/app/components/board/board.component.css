@@ -1,0 +1,55 @@
+:host {
+  display: block;
+}
+
+.board {
+  background: repeating-linear-gradient(0deg, #fff0 0 17px, #a5753e08 18px 19px),
+    linear-gradient(110deg, #f3dcac, #eac78e 70%, #e2b97c);
+  border: 6px solid #725135;
+  border-radius: 4px;
+  box-shadow: 0 12px 30px #08150e60, inset 0 0 0 2px #c79b65;
+  color: #68452d;
+}
+
+.board-art .grid-frame {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1;
+}
+
+.board-art .position-marks {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.25;
+}
+
+.board-art .river-label {
+  fill: #68452d;
+  font: 25px "Noto Serif CJK SC", "Songti SC", "SimSun", serif;
+  letter-spacing: 4px;
+}
+
+.board-art .file,
+.board-art .rank {
+  fill: #79583b;
+  font: 12px system-ui, sans-serif;
+}
+
+.board .cell.piece,
+.board .cell.piece:hover:not(:disabled) {
+  background: transparent;
+  border: 0;
+  box-shadow: 0 2px 3px #65452350;
+}
+
+.board .cell.piece.last:not(.selected) {
+  box-shadow: 0 0 0 3px #71966a, 0 2px 3px #65452350;
+}
+
+.board .cell.red {
+  color: #ad3027;
+}
+
+.board .cell.black {
+  color: #24201c;
+}

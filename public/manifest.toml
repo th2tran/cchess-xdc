@@ -1,0 +1,3 @@
+name = "Chinese Chess"
+description = "Xiangqi with Wukong, chat matches and round-robin tournaments"
+source_code_url = "https://github.com/th2tran/cchess-xdc"

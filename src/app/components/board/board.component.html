@@ -1,0 +1,44 @@
+<div class="board" role="group" [attr.aria-label]="boardLabel">
+  <svg class="board-art" viewBox="0 0 480 530" aria-hidden="true">
+    <rect class="grid-frame" x="35" y="35" width="410" height="460" />
+    <g fill="none" stroke="currentColor" stroke-width="1.5">
+      @for (r of rows; track r) { <path [attr.d]="'M40 ' + (40 + r * 50) + 'H440'" /> }
+      @for (f of files; track f) { <path [attr.d]="'M' + (40 + f * 50) + ' 40V240M' + (40 + f * 50) + ' 290V490'" /> }
+      <path d="M40 240V290M440 240V290M190 40L290 140M290 40L190 140M190 390L290 490M290 390L190 490" />
+    </g>
+    <g class="position-marks">
+      @for (mark of positionMarks; track mark.id) { <path [attr.d]="mark.path" /> }
+    </g>
+    <text class="river-label" x="140" y="274" text-anchor="middle">楚 河</text>
+    <text class="river-label" x="340" y="274" text-anchor="middle">漢 界</text>
+    @for (f of files; track f) {
+      <text class="file" [attr.x]="40 + f * 50" y="20" text-anchor="middle">{{ fileLabel(f) }}</text>
+      <text class="file" [attr.x]="40 + f * 50" y="519" text-anchor="middle">{{ fileLabel(f) }}</text>
+    }
+    @for (r of rows; track r) {
+      <text class="rank" x="17" [attr.y]="44 + r * 50" text-anchor="middle">{{ rankLabel(r) }}</text>
+      <text class="rank" x="463" [attr.y]="44 + r * 50" text-anchor="middle">{{ rankLabel(r) }}</text>
+    }
+    <g class="move-paths">
+      @for (path of lastMovePaths; track path.side) {
+        <g class="move-path" [class.red]="path.side === 'red'" [class.black]="path.side === 'black'"
+          [attr.data-side]="path.side" [attr.data-move]="path.move">
+          <circle [attr.cx]="path.source.x" [attr.cy]="path.source.y" r="4" />
+          <path [attr.d]="path.line" />
+          <polygon [attr.points]="path.arrowhead" />
+        </g>
+      }
+    </g>
+  </svg>
+  @for (cell of cells; track cell.coord) {
+    <button class="cell" [class.piece]="cell.piece" [class.red]="cell.color === 'red'" [class.black]="cell.color === 'black'"
+      [class.selected]="cell.selected" [class.legal]="cell.legal" [class.last]="cell.last"
+      [class.hint]="cell.hinted"
+      [style.left.%]="cell.left" [style.top.%]="cell.top" [attr.data-square]="cell.coord"
+      [attr.aria-label]="cell.label" [attr.aria-pressed]="cell.selected" (click)="squareSelected.emit(cell.coord)">
+      @if (cell.piece) {
+        <app-chess-piece [glyph]="cell.glyph" [side]="cell.color" />
+      } @else if (cell.legal) { <span class="dot"></span> }
+    </button>
+  }
+</div>

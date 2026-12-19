@@ -1,0 +1,9 @@
+<div class="game-layout">
+  <section class="play-area">
+    <div class="player-bar"><span class="avatar">{{ flipped() ? '帥' : '將' }}</span><strong>{{ flipped() ? redName() : blackName() }}</strong><span>{{ flipped() ? 'RED' : 'BLACK' }}</span></div>
+    <app-board [game]="game()" [selected]="selected()" [flipped]="flipped()" [hint]="hint()" (squareSelected)="squareSelected.emit($event)" />
+    <div class="player-bar"><span class="avatar red">{{ flipped() ? '將' : '帥' }}</span><strong>{{ flipped() ? blackName() : redName() }}</strong><span>{{ flipped() ? 'BLACK' : 'RED' }}</span></div>
+  </section>
+  <app-match-panel [game]="game()" [mode]="mode()" [side]="side()" [busy]="busy()" [pending]="pending()"
+    [hint]="hint()" [hintThinking]="hintThinking()" (action)="action.emit($event)" />
+</div>

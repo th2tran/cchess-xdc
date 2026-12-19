@@ -1,0 +1,246 @@
+import { NgTemplateOutlet } from '@angular/common';
+import { ChangeDetectionStrategy, ChangeDetectorRef, Component, ElementRef, inject, ViewChild, type OnDestroy, type OnInit } from '@angular/core';
+import { Game, opposite, square, type Level, type Side } from './core/game';
+import { Network, type Event, type Match, type Mode, type Room } from './core/network';
+import { SoundService } from './core/sound.service';
+import { ComputerSetupComponent } from './components/computer-setup/computer-setup.component';
+import { NetworkLobbyComponent } from './components/network-lobby/network-lobby.component';
+import { GameScreenComponent } from './components/game-screen/game-screen.component';
+import { type GameAction } from './components/match-panel/match-panel.component';
+import { version } from '../../package.json';
+
+@Component({
+  selector: 'app-root', standalone: true, templateUrl: './app.component.html',
+  imports: [ComputerSetupComponent, NetworkLobbyComponent, GameScreenComponent, NgTemplateOutlet],
+  changeDetection: ChangeDetectionStrategy.Default,
+})
+export class AppComponent implements OnInit, OnDestroy {
+  readonly sound = inject(SoundService);
+  soundNotice = '';
+  @ViewChild('lobbyDialog') private lobbyDialog?: ElementRef<HTMLDialogElement>;
+  readonly version = version;
+  private readonly changeDetector = inject(ChangeDetectorRef);
+  readonly modes: { id: Mode; label: string }[] = [
+    { id: 'computer', label: 'Versus computer' }, { id: 'duel', label: 'Network 1-on-1' },
+    { id: 'tournament', label: 'Network tournament' },
+  ];
+  mode: Mode = 'computer';
+  level: Level = 'beginner';
+  human: Side = 'red';
+  local = new Game();
+  selected = '';
+  roomId = '';
+  matchId = '';
+  flipped = false;
+  busy = false;
+  hint = '';
+  hintThinking = false;
+  error = '';
+  ready = false;
+  private worker?: Worker;
+  private requestId = 0;
+  readonly network = new Network(event => this.networkChanged(event), message => { this.error = message; this.render(); });
+
+  get room(): Room | undefined { return this.network.rooms.find(r => r.id === this.roomId); }
+  get match(): Match | undefined { return this.room?.matches.find(m => m.id === this.matchId); }
+  get game(): Game | undefined { return this.mode === 'computer' ? this.local : this.match?.game; }
+  get rooms(): Room[] { return this.network.rooms.filter(r => r.kind === this.mode); }
+  get mySide(): Side | undefined {
+    if (this.mode === 'computer') return this.human;
+    return this.match?.red.id === this.network.player.id ? 'red' : this.match?.black.id === this.network.player.id ? 'black' : undefined;
+  }
+  get canPlay(): boolean {
+    return this.ready && !!this.game && !this.game.result && this.game.turn === this.mySide && !this.busy && !this.network.pending;
+  }
+  get redName(): string { return this.mode === 'computer' ? this.human === 'red' ? 'You' : 'Wukong' : this.match?.red.name ?? ''; }
+  get blackName(): string { return this.mode === 'computer' ? this.human === 'black' ? 'You' : 'Wukong' : this.match?.black.name ?? ''; }
+  private render(): void { this.changeDetector.markForCheck(); }
+  private networkChanged(event?: Event): void {
+    const match = this.match;
+    if (this.ready && this.mode !== 'computer' && event?.type === 'move' && match?.id === event.match && match.head === event.id) {
+      this.playSound(match.game.lastMoveCaptured);
+    }
+    this.render();
+  }
+  private reportSound(error: unknown): void {
+    this.soundNotice = `Sound unavailable: ${error instanceof Error ? error.message : String(error)}`;
+    this.render();
+  }
+  private unlockSound(): void {
+    void this.sound.unlock().catch(error => this.reportSound(error));
+  }
+  private playSound(capture: boolean): void {
+    try { this.sound.play(capture); }
+    catch (error) { this.reportSound(error); }
+  }
+  toggleSound(): void {
+    this.attempt(() => { this.sound.toggle(); this.soundNotice = ''; });
+    if (this.sound.enabled()) this.unlockSound();
+  }
+  private playSoloMove(move: string): void {
+    if (!this.local.play(move)) throw new Error('Cannot play this move.');
+    this.hint = '';
+    this.playSound(this.local.lastMoveCaptured);
+    this.persist();
+  }
+  private persist(): void {
+    localStorage.setItem('xiangqi-solo', JSON.stringify({ moves: this.local.moves, result: this.local.result, human: this.human, level: this.level }));
+  }
+  private attempt(action: () => void): void {
+    try { this.error = ''; action(); }
+    catch (e) { this.error = e instanceof Error ? e.message : String(e); }
+    this.render();
+  }
+  private stopEngine(): void {
+    this.worker?.terminate(); this.worker = undefined; this.busy = false; this.requestId++;
+    this.hint = ''; this.hintThinking = false;
+  }
+  think(): void {
+    if (!this.ready || this.mode !== 'computer' || this.local.result || this.local.turn === this.human || this.busy) return;
+    this.search('move');
+  }
+  requestHint(): void {
+    if (this.mode !== 'computer' || !this.canPlay) return;
+    this.selected = '';
+    this.search('hint');
+  }
+  private search(purpose: 'move' | 'hint'): void {
+    this.attempt(() => {
+      this.busy = true;
+      this.hint = '';
+      this.hintThinking = purpose === 'hint';
+      const id = ++this.requestId;
+      this.worker = new Worker(new URL('./core/engine.worker', import.meta.url), { type: 'module' });
+      this.worker.onmessage = ({ data }: MessageEvent<{ id: number; move?: string; error?: string }>) => {
+        if (data.id !== this.requestId) return;
+        this.stopEngine();
+        this.attempt(() => {
+          if (data.error) throw new Error(`Engine error: ${data.error}`);
+          if (!data.move || !this.local.legal.includes(data.move)) throw new Error('Engine returned an invalid move.');
+          if (purpose === 'hint') {
+            this.hint = data.move;
+            this.selected = data.move.slice(0, 2);
+          } else {
+            this.playSoloMove(data.move);
+          }
+        });
+      };
+      this.worker.onerror = event => {
+        if (id !== this.requestId) return;
+        this.stopEngine(); this.error = `Engine failed: ${event.message || 'worker could not load'}`; this.render();
+      };
+      this.worker.postMessage({ id, moves: this.local.moves, level: purpose === 'hint' ? 'advanced' : this.level });
+    });
+    if (this.error) this.stopEngine();
+  }
+  selectMode(mode: Mode): void {
+    this.unlockSound();
+    this.stopEngine(); this.mode = mode; this.selected = ''; this.roomId = ''; this.matchId = '';
+    this.render(); this.think();
+  }
+  setLevel(value: Level): void {
+    this.unlockSound();
+    this.attempt(() => { this.level = value; this.stopEngine(); this.persist(); });
+    this.think();
+  }
+  setSide(value: Side): void {
+    this.unlockSound();
+    if (this.local.moves.length && !window.confirm('Changing sides starts a new game. Continue?')) { this.render(); return; }
+    this.human = value; this.newGame();
+  }
+  newGame(): void {
+    this.attempt(() => {
+      this.stopEngine(); this.local = new Game(); this.selected = ''; this.flipped = this.human === 'black'; this.persist();
+    });
+    this.think();
+  }
+  play(coord: string): void {
+    if (!this.canPlay || !this.game) return;
+    this.unlockSound();
+    this.attempt(() => {
+      const game = this.game!;
+      const move = this.selected + coord;
+      if (this.selected && game.legal.includes(move)) {
+        if (this.mode === 'computer') this.playSoloMove(move);
+        else this.network.send({ type: 'move', room: this.roomId, match: this.matchId, parent: this.match!.head, move });
+        this.selected = '';
+      } else {
+        const piece = game.engine.getPiece(square('abcdefghi'.indexOf(coord[0]), 9 - Number(coord[1])));
+        this.selected = piece && (piece <= 7 ? 'red' : 'black') === game.turn && coord !== this.selected ? coord : '';
+      }
+    });
+    if (!this.error) this.think();
+  }
+  undo(): void {
+    if (this.busy || !this.local.moves.length) return;
+    this.attempt(() => {
+      this.stopEngine();
+      const moves = this.local.moves.slice(0, -1);
+      if (moves.length % 2 === (this.human === 'red' ? 1 : 0) && moves.length) moves.pop();
+      this.local = new Game();
+      for (const move of moves) this.local.play(move);
+      this.selected = ''; this.persist();
+    });
+    this.think();
+  }
+  resign(): void {
+    if (!this.game || this.game.result || !this.mySide || !window.confirm('Resign this game?')) return;
+    this.attempt(() => {
+      if (this.mode === 'computer') { this.stopEngine(); this.local.result = opposite(this.human); this.persist(); }
+      else this.network.send({ type: 'resign', room: this.roomId, match: this.matchId, parent: this.match!.head });
+    });
+  }
+  chooseRoom(id: string): void { this.roomId = id; this.matchId = ''; this.selected = ''; }
+  chooseMatch(id: string): void {
+    this.unlockSound();
+    this.lobbyDialog?.nativeElement.close();
+    this.matchId = id; this.selected = ''; this.flipped = this.mySide === 'black';
+  }
+  createRoom(title: string): void {
+    this.attempt(() => {
+      if (!title.trim()) throw new Error('Enter a room name.');
+      const id = crypto.randomUUID();
+      this.network.send({ type: 'create', room: id, kind: this.mode === 'duel' ? 'duel' : 'tournament', title: title.trim() });
+      this.roomId = id; this.matchId = '';
+    });
+  }
+  joinRoom(): void { this.attempt(() => this.network.send({ type: 'join', room: this.roomId })); }
+  startRoom(): void { this.attempt(() => this.network.send({ type: 'start', room: this.roomId })); }
+  gameAction(action: GameAction): void {
+    this.unlockSound();
+    switch (action) {
+      case 'flip': this.flipped = !this.flipped; break;
+      case 'new': this.newGame(); break;
+      case 'undo': this.undo(); break;
+      case 'resign': this.resign(); break;
+      case 'retry': this.think(); break;
+      case 'hint': this.requestHint(); break;
+    }
+  }
+
+  async ngOnInit(): Promise<void> {
+    try { this.sound.initialize(); }
+    catch (error) { this.reportSound(error); }
+    try {
+      const saved: unknown = JSON.parse(localStorage.getItem('xiangqi-solo') ?? 'null');
+      if (saved !== null) {
+        if (typeof saved !== 'object') throw new Error('Invalid saved game');
+        const s = saved as Record<string, unknown>;
+        if (!Array.isArray(s.moves) || !s.moves.every(m => typeof m === 'string') ||
+            (s.human !== 'red' && s.human !== 'black') ||
+            (s.level !== 'beginner' && s.level !== 'intermediate' && s.level !== 'advanced') ||
+            (s.result !== null && s.result !== 'red' && s.result !== 'black' && s.result !== 'draw')) throw new Error('Invalid saved game');
+        const restored = new Game();
+        for (const move of s.moves) if (!restored.play(move)) throw new Error('Saved game contains an illegal move');
+        this.local = restored; this.human = s.human; this.level = s.level;
+        if (s.result && !this.local.result) this.local.result = s.result;
+        this.flipped = this.human === 'black';
+      }
+    } catch (e) { this.error = `Could not restore your game: ${e instanceof Error ? e.message : String(e)}. Use New game to reset it.`; }
+    try { await this.network.init(); }
+    catch (e) { this.error = `Network unavailable: ${e instanceof Error ? e.message : String(e)}`; }
+    this.ready = true; this.render();
+    if (!this.error) this.think();
+  }
+  ngOnDestroy(): void { this.stopEngine(); this.network.destroy(); }
+}

@@ -1,0 +1,61 @@
+import { TestBed } from '@angular/core/testing';
+import { describe, expect, it, vi } from 'vitest';
+import { Game } from '../../core/game';
+import { MatchPanelComponent } from './match-panel.component';
+
+describe('MatchPanelComponent', () => {
+  it('disables resignation for spectators and hides computer-only actions in network matches', async () => {
+    const fixture = TestBed.createComponent(MatchPanelComponent);
+    fixture.componentRef.setInput('game', new Game());
+    fixture.componentRef.setInput('mode', 'duel');
+    await fixture.whenStable();
+    const buttons: HTMLButtonElement[] = Array.from(fixture.nativeElement.querySelectorAll('button'));
+    expect(buttons.find(b => b.textContent?.includes('Resign'))?.disabled).toBe(true);
+    expect(buttons.some(b => b.textContent?.includes('Take back'))).toBe(false);
+    expect(buttons.some(b => b.textContent?.includes('Move hint'))).toBe(false);
+    expect(fixture.nativeElement.textContent).toContain('Spectating');
+  });
+  it('shows move records, emits actions, and disables takebacks while thinking', async () => {
+    const fixture = TestBed.createComponent(MatchPanelComponent);
+    const game = new Game(); game.play('a3a4');
+    fixture.componentRef.setInput('game', game);
+    fixture.componentRef.setInput('side', 'red');
+    fixture.componentRef.setInput('busy', true);
+    const action = vi.fn();
+    fixture.componentInstance.action.subscribe(action);
+    await fixture.whenStable();
+    const buttons: HTMLButtonElement[] = Array.from(fixture.nativeElement.querySelectorAll('button'));
+    expect(buttons.find(b => b.textContent?.includes('Take back'))?.disabled).toBe(true);
+    expect(fixture.nativeElement.textContent).toContain('Wukong is thinking');
+    expect(fixture.nativeElement.querySelectorAll('.moves li')).toHaveLength(1);
+    buttons.find(b => b.textContent?.includes('Flip board'))!.click();
+    expect(action).toHaveBeenCalledWith('flip');
+  });
+  it('offers hints only on the human turn and shows the suggestion without playing it', async () => {
+    const fixture = TestBed.createComponent(MatchPanelComponent);
+    const game = new Game();
+    fixture.componentRef.setInput('game', game);
+    fixture.componentRef.setInput('side', 'red');
+    const action = vi.fn();
+    fixture.componentInstance.action.subscribe(action);
+    await fixture.whenStable();
+    const hint = () => Array.from<HTMLButtonElement>(fixture.nativeElement.querySelectorAll('button')).find(b => b.textContent?.trim() === 'Move hint')!;
+    expect(hint().disabled).toBe(false);
+    hint().click();
+    expect(action).toHaveBeenCalledWith('hint');
+    fixture.componentRef.setInput('busy', true);
+    fixture.componentRef.setInput('hintThinking', true);
+    await fixture.whenStable();
+    expect(hint().disabled).toBe(true);
+    expect(fixture.nativeElement.textContent).toContain('Finding a move hint');
+    fixture.componentRef.setInput('busy', false);
+    fixture.componentRef.setInput('hintThinking', false);
+    fixture.componentRef.setInput('hint', 'a3a4');
+    await fixture.whenStable();
+    expect(fixture.nativeElement.querySelector('[role="status"]')?.textContent).toContain('a3 → a4');
+    expect(game.moves).toEqual([]);
+    fixture.componentRef.setInput('side', 'black');
+    await fixture.whenStable();
+    expect(hint().disabled).toBe(true);
+  });
+});
