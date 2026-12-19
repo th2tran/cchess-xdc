@@ -3,16 +3,21 @@
     <p class="eyebrow">{{ mode() === 'duel' ? 'A FRIEND ACROSS THE RIVER' : 'EVERY PLAYER. EVERY MATCH.' }}</p>
     <h2>{{ mode() === 'duel' ? 'Network 1-on-1' : 'Round-robin tournament' }}</h2>
     <p>{{ demo() ? 'Browser demo: open another tab on this origin to join. Real network play runs inside a Webxdc chat.' : 'Everyone in this chat can join. Updates also sync when players come back online.' }}</p>
-    <form (submit)="$event.preventDefault(); create.emit(title.value)">
-      <label>Room name<input #title maxlength="80" placeholder="Friendly match or Chinese Chess Cup" required></label>
-      <button class="primary" [disabled]="pending()">Create {{ mode() === 'duel' ? 'match' : 'tournament' }}</button>
-    </form>
+    @if (mode() === 'duel') {
+      <p>Invite a connected peer from the panel above.</p>
+      <h3>Matches</h3>
+    } @else {
+      <form (submit)="$event.preventDefault(); create.emit(title.value)">
+        <label>Room name<input #title maxlength="80" placeholder="Chinese Chess Cup" required></label>
+        <button class="primary" [disabled]="pending()">Create tournament</button>
+      </form>
+    }
     <div class="room-list">
       @for (r of rooms(); track r.id) {
         <button (click)="selectRoom.emit(r.id)" [class.chosen]="r.id === room()?.id">
           <strong>{{ r.title }}</strong><span>{{ r.players.length }} players · {{ r.started ? 'In progress' : 'Open lobby' }}</span>
         </button>
-      } @empty { <p class="empty">No rooms yet. Create one and invite your chat.</p> }
+      } @empty { <p class="empty">{{ mode() === 'duel' ? 'No matches yet.' : 'No rooms yet. Create one and invite your chat.' }}</p> }
     </div>
   </section>
   @if (room(); as r) {

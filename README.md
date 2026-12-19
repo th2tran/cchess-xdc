@@ -22,7 +22,10 @@ so either side faces the bottom.
 - **Versus computer**: choose Beginner, Intermediate, or Advanced in **Game
   settings**, and choose whether you play Red or Black. By default you play
   Black at the bottom, and the computer plays Red's first move.
-- **Network 1-on-1**: create or join a room, then have the host start it.
+- **Network 1-on-1**: right-click a player in the network lobby and invite them.
+  The recipient can accept or decline; accepting starts
+  the match. Tap or click a player to open the invitation option on touch and
+  keyboard devices.
 - **Network tournament**: create a round-robin room for 2–8 players. The lobby
   lists standings and individual matches.
 
@@ -46,9 +49,16 @@ During a match:
 - **Match options** opens the move record and controls for **Flip board**,
   **Resign**, and (in computer mode) **New game**.
 
-In the network lobby, **Create match/tournament**, **Join room**, and **Start**
+In the tournament lobby, **Create tournament**, **Join room**, and **Start**
 manage the room; once started, choose a match to play or watch it. Players also
 can switch among available rooms and matches from **Rooms & matches**.
+The **Connected peers** panel is available in every mode. Right-click a player
+(or open their name on a touchscreen) to invite them to a 1-on-1 match.
+Availability is announced automatically at startup. The panel shows recently
+seen peers using the Webxdc realtime channel when available, or chat updates
+otherwise; disconnected players may remain visible briefly.
+Match invitations appear as dismissible toast notifications. Dismissed incoming
+invitations can be reopened using **Review invitations** in the peer panel.
 
 ### Pieces and moves
 
@@ -103,8 +113,9 @@ the version because it invokes the build.
 The game footer displays the version compiled from `package.json`.
 
 The build creates `build/` and the versioned `.xdc` archive in `dist/`. Attach the `.xdc` file to a
-normal Delta Chat chat, open it, create a network room, and have another chat
-member join. The creator starts the room after everyone has joined. Tournaments
+normal Delta Chat chat and open it. For 1-on-1 games, one player invites another.
+For tournaments, create a room and have
+other chat members join; the creator starts it after everyone has joined. Tournaments
 schedule one game per pair; participants can play their games concurrently.
 Win: 1 point, draw: ½ point, loss: 0. Ties share the same score; no tiebreaker.
 Game settings and match options (including the move record and rules) open in dialogs. During a network match,
@@ -131,6 +142,10 @@ disabled independently and the selections are saved on this device. Entries
 at disabled levels are not recorded; existing entries at those levels are
 hidden until re-enabled. Entries stay in memory only, can be selected or
 cleared, and disappear when the app closes. Review the log before sharing it.
+For 1-on-1 problems, enable the **info** level on both devices and capture the
+logs after reproducing the issue. Event traces include random event IDs,
+delivery sources, host update serials, and confirmation outcomes; they omit peer
+names and addresses. Other host error messages may contain additional details.
 
 Browser tests use Google Chrome at `/usr/bin/google-chrome` by default; set
 `CHROME_PATH` to another Chromium executable. They serve the production build
@@ -222,9 +237,15 @@ clocks; every peer sorts by clock and event ID. Moves reference a parent event,
 and replay checks membership, turn, and legality. Concurrent moves from the same
 position resolve deterministically; stale branches are rejected. A delayed
 competing event can change the chosen branch, so standings are eventually
-consistent rather than server-final. Host updates are confirmed before the UI
-advances, and sending respects the host's rate limit (default 10 seconds).
-Unconfirmed sends display an error after 30 seconds but may still arrive later.
+consistent rather than server-final. Outgoing events are applied locally once
+the host's send call returns or its promise resolves, without requiring an
+echo. This means acceptance by the API is not a guarantee of persistence.
+The app does not impose a delay between player actions; hosts may still limit
+or reject updates. Pending sends display an error after 30 seconds but may
+still arrive later. Realtime announcements do not use the chat update channel;
+fallback announcements on hosts without realtime support are spaced out.
+Game events also use realtime delivery where available; later host updates are
+deduplicated and persistent history is replayed on reopening.
 
 Rooms and match rosters lock when started. This is a casual, trusted-chat game:
 Webxdc does not supply authenticated sender metadata for payloads, so player IDs

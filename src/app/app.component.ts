@@ -1,7 +1,7 @@
 import { NgTemplateOutlet } from '@angular/common';
 import { ChangeDetectionStrategy, ChangeDetectorRef, Component, ElementRef, HostListener, inject, ViewChild, type OnDestroy, type OnInit } from '@angular/core';
 import { Game, opposite, square, type Level, type Side } from './core/game';
-import { Network, type Event, type Match, type Mode, type Room } from './core/network';
+import { Network, type Event, type Invitation, type Match, type Mode, type Player, type Room } from './core/network';
 import { SoundService } from './core/sound.service';
 import { MusicService } from './core/music.service';
 import { DiagnosticsService, type LogLevel } from './core/diagnostics.service';
@@ -45,17 +45,35 @@ export class AppComponent implements OnInit, OnDestroy {
   ready = false;
   tutorialOpen = false;
   private pendingTutorialResignation?: { id: string; roomId: string; matchId: string };
+  private readonly dismissedInvitations = new Set<string>();
   private worker?: Worker;
   private requestId = 0;
   readonly network = new Network(event => this.networkChanged(event), message => {
     this.diagnostics.log('warning', `Network: ${message}`);
     this.error = message; this.render();
-  });
+  }, message => this.diagnostics.log('info', `Network: ${message}`));
 
   get room(): Room | undefined { return this.network.rooms.find(r => r.id === this.roomId); }
   get match(): Match | undefined { return this.room?.matches.find(m => m.id === this.matchId); }
   get game(): Game | undefined { return this.mode === 'computer' ? this.local : this.match?.game; }
   get rooms(): Room[] { return this.network.rooms.filter(r => r.kind === this.mode); }
+  get incomingInvitations(): Invitation[] {
+    return this.network.invitations.filter(invite => invite.to.id === this.network.player.id &&
+      invite.status === 'pending' && !this.dismissedInvitations.has(this.invitationKey(invite)));
+  }
+  get hiddenIncomingInvitations(): Invitation[] {
+    return this.network.invitations.filter(invite => invite.to.id === this.network.player.id &&
+      invite.status === 'pending' && this.dismissedInvitations.has(this.invitationKey(invite)));
+  }
+  get outgoingInvitations(): Invitation[] {
+    return this.network.invitations.filter(invite => invite.from.id === this.network.player.id &&
+      invite.status !== 'accepted' && !this.dismissedInvitations.has(this.invitationKey(invite)));
+  }
+  private invitationKey(invitation: Invitation): string { return `${invitation.id}:${invitation.status}`; }
+  dismissInvitation(invitation: Invitation): void { this.dismissedInvitations.add(this.invitationKey(invitation)); }
+  showHiddenInvitations(): void {
+    for (const invitation of this.hiddenIncomingInvitations) this.dismissedInvitations.delete(this.invitationKey(invitation));
+  }
   get mySide(): Side | undefined {
     if (this.mode === 'computer') return this.human;
     return this.match?.red.id === this.network.player.id ? 'red' : this.match?.black.id === this.network.player.id ? 'black' : undefined;
@@ -68,6 +86,21 @@ export class AppComponent implements OnInit, OnDestroy {
   private render(): void { this.changeDetector.markForCheck(); }
   private networkChanged(event?: Event): void {
     if (event) this.diagnostics.log('verbose', `Network event received: type=${event.type}.`);
+    if (event?.type === 'invite' || event?.type === 'respond') {
+      this.diagnostics.log('info', `Network invitation UI update: type=${event.type}, ready=${this.ready}, mode=${this.mode}, activeGame=${!!this.game}.`);
+    }
+    if (this.ready && (this.mode !== 'duel' || !this.game) && (event?.type === 'respond' || event?.type === 'invite')) {
+      const room = this.network.rooms.find(candidate => candidate.id === event.room);
+      const match = room?.matches[0];
+      const accepted = this.network.invitations.find(invite => invite.room === event.room && invite.status === 'accepted');
+      const relevant = event.type === 'respond' ? match?.head === event.id : accepted?.id === event.id;
+      this.diagnostics.log('info', `Network match transition: accepted=${!!accepted}, match=${!!match}, relevant=${relevant}, participant=${!!match && (match.red.id === this.network.player.id || match.black.id === this.network.player.id)}.`);
+      if (accepted && relevant && match && (match.red.id === this.network.player.id || match.black.id === this.network.player.id)) {
+        if (this.mode !== 'duel') this.selectMode('duel');
+        this.roomId = room!.id;
+        this.chooseMatch(match.id);
+      }
+    }
     const match = this.match;
     const waiting = this.pendingTutorialResignation;
     if (waiting && event?.id === waiting.id) {
@@ -255,11 +288,23 @@ export class AppComponent implements OnInit, OnDestroy {
   }
   createRoom(title: string): void {
     this.attempt(() => {
+      if (this.mode !== 'tournament') throw new Error('Invite an available peer to start a 1-on-1 match.');
       if (!title.trim()) throw new Error('Enter a room name.');
       const id = crypto.randomUUID();
-      this.network.send({ type: 'create', room: id, kind: this.mode === 'duel' ? 'duel' : 'tournament', title: title.trim() });
+      this.network.send({ type: 'create', room: id, kind: 'tournament', title: title.trim() });
       this.roomId = id; this.matchId = '';
     });
+  }
+  invitePeer(peer: Player): void {
+    this.diagnostics.log('info', 'Network 1-on-1 invitation requested.');
+    this.attempt(() => this.network.send({ type: 'invite', room: crypto.randomUUID(), target: peer.id, targetName: peer.name }));
+  }
+  openPeerMenu(event: MouseEvent, menu: HTMLDetailsElement): void { event.preventDefault(); menu.open = true; }
+  respondToInvite(response: { invitation: Invitation; accept: boolean }): void {
+    this.unlockSound();
+    this.diagnostics.log('info', `Network 1-on-1 invitation response requested: accept=${response.accept}.`);
+    this.attempt(() => this.network.send({ type: 'respond', room: response.invitation.room,
+      invite: response.invitation.id, accept: response.accept }));
   }
   joinRoom(): void { this.attempt(() => this.network.send({ type: 'join', room: this.roomId })); }
   startRoom(): void { this.attempt(() => this.network.send({ type: 'start', room: this.roomId })); }

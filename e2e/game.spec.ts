@@ -117,9 +117,9 @@ async function useRedSide(page: Page) {
 async function mode(page: Page, tournament = false) {
   await page.getByRole('button', { name: tournament ? 'Network tournament' : 'Network 1-on-1', exact: true }).click();
 }
-async function create(page: Page, name: string, tournament = false) {
+async function create(page: Page, name: string) {
   await page.getByLabel('Room name').fill(name);
-  await page.getByRole('button', { name: tournament ? 'Create tournament' : 'Create match', exact: true }).click();
+  await page.getByRole('button', { name: 'Create tournament', exact: true }).click();
 }
 async function join(page: Page, name: string) {
   await page.getByRole('button', { name: new RegExp(name) }).click();
@@ -143,6 +143,7 @@ async function mockTutorialNetwork(page: Page, spectator = false) {
   await page.addInitScript(({ spectator }) => {
     let listener: ((update: { payload: unknown }) => void) | undefined;
     let pending: unknown;
+    let resolveSend: (() => void) | undefined;
     const alice = { id: 'alice', name: 'Alice' }, bob = { id: 'bob', name: 'Bob' };
     const history = [
       { id: 'create', clock: 1, player: alice, type: 'create', room: 'room', title: 'Chat match', kind: 'duel' },
@@ -156,11 +157,16 @@ async function mockTutorialNetwork(page: Page, spectator = false) {
         history.forEach(payload => callback?.({ payload }));
       },
       sendUpdate: ({ payload }: { payload: unknown }) => {
+        if (payload && typeof payload === 'object' && 'app' in payload && payload.app === 'cchess-xdc/1') {
+          listener?.({ payload });
+          return;
+        }
         pending = payload;
         localStorage.setItem('tutorial-resignation', JSON.stringify(payload));
+        return new Promise<void>(resolve => { resolveSend = resolve; });
       },
     } });
-    window.addEventListener('tutorial-ack', () => listener?.({ payload: pending }));
+    window.addEventListener('tutorial-ack', () => { listener?.({ payload: pending }); resolveSend?.(); });
     window.addEventListener('tutorial-conflict', () => listener?.({ payload: {
       id: '!competing', clock: 4, player: alice, type: 'move', room: 'room',
       match: 'room:0:1', parent: 'start', move: 'a3a4',
@@ -485,11 +491,31 @@ test('two browser tabs can play a duel and restore it', async ({ context, page }
   const peer = await context.newPage();
   await monitorSounds(page); await monitorSounds(peer);
   await open(page); await open(peer);
-  await mode(page); await mode(peer);
-  await create(page, 'Friendly river');
-  await join(peer, 'Friendly river');
-  await page.getByRole('button', { name: 'Start', exact: true }).click();
-  await selectMatch(page); await selectMatch(peer);
+  await expect(page.getByRole('heading', { name: 'Connected peers' })).toBeVisible();
+  await mode(page, true);
+  await expect(page.getByRole('heading', { name: 'Connected peers' })).toBeVisible();
+  await page.getByRole('button', { name: 'Versus computer', exact: true }).click();
+  await expect(page.getByRole('button', { name: 'Make myself available' })).toHaveCount(0);
+  const peerMenu = page.locator('.peer-list details').first();
+  await expect(peerMenu).toBeVisible();
+  await peerMenu.locator('summary').click({ button: 'right' });
+  await peerMenu.getByRole('button', { name: 'Invite to 1-on-1 match' }).click();
+  const outgoing = page.locator('.invitation-toast').filter({ hasText: 'Awaiting response' });
+  const incoming = peer.locator('.invitation-toast').filter({ hasText: 'invited you' });
+  await expect(outgoing).toBeVisible();
+  await expect(incoming).toBeVisible();
+  expect(await peer.locator('.invitation-toasts').evaluate(element => getComputedStyle(element).position)).toBe('fixed');
+  await expect(peer.locator('.connected-peers .invitation-toast')).toHaveCount(0);
+  await incoming.getByRole('button', { name: /Dismiss invitation from/ }).click();
+  await expect(incoming).toHaveCount(0);
+  await peer.getByRole('button', { name: 'Review invitations (1)' }).click();
+  await expect(incoming).toBeVisible();
+  await peer.getByRole('button', { name: 'Accept', exact: true }).click();
+  await expect(incoming).toHaveCount(0);
+  await expect(outgoing).toHaveCount(0);
+  await expect(page.locator('.board')).toBeVisible();
+  await expect(peer.locator('.board')).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Connected peers' })).toBeVisible();
   await page.getByRole('button', { name: 'Rooms & matches' }).click();
   await expect(page.getByRole('dialog', { name: 'Rooms & matches' })).toBeVisible();
   await page.getByRole('dialog', { name: 'Rooms & matches' }).getByRole('button').filter({ hasText: 'Your match' }).first().click();
@@ -505,7 +531,7 @@ test('two browser tabs can play a duel and restore it', async ({ context, page }
   await expect(page.locator('.move-path[data-side="red"]')).toHaveAttribute('data-move', 'a3a4');
   await expect(page.locator('.move-path[data-side="black"]')).toHaveAttribute('data-move', 'a6a5');
   await peer.reload(); await mode(peer);
-  await peer.getByRole('button', { name: /Friendly river/ }).click();
+  await peer.locator('.room-list > button').first().click();
   await selectMatch(peer);
   await expect(peer.locator('.moves li')).toHaveCount(2);
   expect(await soundStarts(peer)).toBe(0);
@@ -514,6 +540,68 @@ test('two browser tabs can play a duel and restore it', async ({ context, page }
   await peer.getByRole('button', { name: /Match options/ }).click();
   await peer.getByRole('button', { name: 'Resign', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Red wins', exact: true })).toBeVisible();
+});
+
+test('a dismissed sent invitation shows a new toast when declined', async ({ context, page }) => {
+  const peer = await context.newPage();
+  await open(page); await open(peer);
+  const peerMenu = page.locator('.peer-list details').first();
+  await expect(peerMenu).toBeVisible();
+  await peerMenu.locator('summary').click({ button: 'right' });
+  await peerMenu.getByRole('button', { name: 'Invite to 1-on-1 match' }).click();
+  const outgoing = page.locator('.invitation-toast');
+  await expect(outgoing).toContainText('Awaiting response');
+  await outgoing.getByRole('button', { name: /Dismiss invitation to/ }).click();
+  await expect(outgoing).toHaveCount(0);
+  await peer.locator('.invitation-toast').getByRole('button', { name: 'Decline' }).click();
+  await expect(outgoing).toContainText('Declined');
+  await outgoing.getByRole('button', { name: /Dismiss invitation to/ }).click();
+  await expect(outgoing).toHaveCount(0);
+});
+
+test('Webxdc peers play and restore a match without host echoing their own updates', async ({ context, page }) => {
+  const peer = await context.newPage();
+  for (const [tab, id, name, asynchronous] of [
+    [page, 'alice', 'Alice', false], [peer, 'bob', 'Bob', true],
+  ] as const) {
+    await tab.addInitScript(({ id, name, asynchronous }) => {
+      const channel = new BroadcastChannel('no-echo-realtime');
+      Object.assign(window, { webxdc: {
+        selfAddr: id, selfName: name, sendUpdateInterval: 10_000,
+        setUpdateListener: async (listener: (update: { payload: unknown }) => void) => {
+          const history: unknown[] = JSON.parse(localStorage.getItem('no-echo-history') ?? '[]');
+          for (const payload of history) listener({ payload });
+        },
+        sendUpdate: ({ payload }: { payload: unknown }) => {
+          const history: unknown[] = JSON.parse(localStorage.getItem('no-echo-history') ?? '[]');
+          history.push(payload);
+          localStorage.setItem('no-echo-history', JSON.stringify(history));
+          if (asynchronous) return Promise.resolve();
+        },
+        joinRealtimeChannel: () => ({
+          setListener: (listener: (data: Uint8Array) => void) => { channel.onmessage = event => listener(event.data); },
+          send: (data: Uint8Array) => channel.postMessage(data),
+          leave: () => channel.close(),
+        }),
+      } });
+    }, { id, name, asynchronous });
+  }
+  await open(page); await open(peer);
+  const peerMenu = page.locator('.peer-list details').filter({ hasText: 'Bob' });
+  await expect(peerMenu).toBeVisible();
+  await peerMenu.locator('summary').click({ button: 'right' });
+  await peerMenu.getByRole('button', { name: 'Invite to 1-on-1 match' }).click();
+  await peer.locator('.invitation-toast').getByRole('button', { name: 'Accept' }).click();
+  await expect(page.locator('.board')).toBeVisible();
+  await expect(peer.locator('.board')).toBeVisible();
+  await expect(page.getByText('Waiting for chat confirmation…')).toHaveCount(0);
+  await expect(peer.getByText('Waiting for chat confirmation…')).toHaveCount(0);
+  await move(page, 'a3', 'a4');
+  await expect(peer.locator('.moves li')).toHaveCount(1);
+  await peer.reload(); await mode(peer);
+  await peer.getByRole('button', { name: /Alice vs Bob/ }).click();
+  await selectMatch(peer);
+  await expect(peer.locator('.moves li')).toHaveCount(1);
 });
 
 test('move sounds distinguish captures, stay silent for hints, and remember mute', async ({ page }) => {
@@ -605,7 +693,7 @@ test('computer hints highlight a legal move without playing it and reset with th
 test('three-player tournament schedules all pairs and updates standings', async ({ context, page }) => {
   const second = await context.newPage(), third = await context.newPage();
   for (const p of [page, second, third]) { await open(p); await mode(p, true); }
-  await create(page, 'River Cup', true);
+  await create(page, 'River Cup');
   await join(second, 'River Cup'); await join(third, 'River Cup');
   await expect(page.getByRole('button', { name: /River Cup 3 players/ })).toBeVisible();
   await page.getByRole('button', { name: 'Start', exact: true }).click();
@@ -661,12 +749,65 @@ test('Webxdc confirms sends and replays host history after reopening', async ({ 
       },
     } });
   });
-  await open(page); await mode(page);
+  await open(page); await mode(page, true);
   await create(page, 'Chat match');
   await expect.poll(() => page.evaluate(() => localStorage.getItem('host-summary'))).toBe('Chinese Chess');
   await expect(page.getByText('Waiting for chat confirmation…')).toHaveCount(0);
   await expect(page.getByRole('button', { name: /Chat match 1 players/ })).toBeVisible();
-  await page.reload(); await mode(page);
+  await page.reload(); await mode(page, true);
   await expect(page.getByRole('button', { name: /Chat match 1 players/ })).toBeVisible();
   await expect(page.getByText('Browser demo:', { exact: false })).toHaveCount(0);
+});
+
+test('Webxdc sends a targeted invitation and opens the accepted match after confirmation', async ({ page }) => {
+  await page.addInitScript(() => {
+    type Payload = { id: string; clock: number; player: { id: string; name: string }; type: string; room: string; available?: boolean };
+    const alice = { id: 'alice', name: 'Alice' }, bob = { id: 'bob', name: 'Bob' };
+    const history: Payload[] = JSON.parse(localStorage.getItem('invite-history') ?? 'null') ?? [
+      { id: 'alice-on', clock: 1, player: alice, type: 'availability', room: 'availability', available: true },
+      { id: 'bob-on', clock: 2, player: bob, type: 'availability', room: 'availability', available: true },
+    ];
+    let listener: ((update: { payload: unknown }) => void) | undefined;
+    Object.assign(window, { webxdc: {
+      selfAddr: 'alice', selfName: 'Alice', sendUpdateInterval: 0,
+      setUpdateListener: async (callback: typeof listener) => {
+        listener = callback;
+        history.forEach(payload => callback?.({ payload }));
+        callback?.({ payload: { app: 'cchess-xdc/1', id: 'bob-presence', type: 'presence',
+          from: 'bob', name: 'Bob', session: 'bob-session', ts: Date.now() } });
+      },
+      sendUpdate: ({ payload, notify }: { payload: Payload; notify?: Record<string, string> }) => {
+        history.push(payload);
+        localStorage.setItem('invite-history', JSON.stringify(history));
+        localStorage.setItem('invite-notify', JSON.stringify(notify));
+        setTimeout(() => listener?.({ payload }), 20);
+      },
+    } });
+    window.addEventListener('accept-invite', () => {
+      const invite = history.find(event => event.type === 'invite')!;
+      const payload = { id: 'accepted', clock: invite.clock + 1, player: bob, type: 'respond',
+        room: invite.room, invite: invite.id, accept: true };
+      history.push(payload);
+      localStorage.setItem('invite-history', JSON.stringify(history));
+      listener?.({ payload });
+    });
+  });
+  await open(page); await mode(page);
+  const peer = page.locator('.peer-list details').filter({ hasText: 'Bob' });
+  await peer.locator('summary').click({ button: 'right' });
+  await peer.getByRole('button', { name: 'Invite to 1-on-1 match' }).click();
+  await expect(page.getByText('Waiting for chat confirmation…')).toHaveCount(0);
+  expect(JSON.parse((await page.evaluate(() => localStorage.getItem('invite-notify')))!).bob).toContain('Alice');
+  await page.evaluate(() => window.dispatchEvent(new Event('accept-invite')));
+  await expect(page.locator('.board')).toBeVisible();
+  await page.getByRole('button', { name: 'Game settings' }).click();
+  await page.getByText('Diagnostic log', { exact: true }).click();
+  const log = page.getByLabel('Diagnostic entries');
+  await expect(log).toHaveValue(/Network: Sending: type=invite/);
+  await expect(log).toHaveValue(/Network: Local acceptance:/);
+  await expect(log).toHaveValue(/Network match transition: accepted=true/);
+  await page.getByRole('button', { name: 'Close game settings' }).click();
+  await page.reload(); await mode(page);
+  await page.getByRole('button', { name: /Alice vs Bob/ }).click();
+  await selectMatch(page);
 });

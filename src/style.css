@@ -16,7 +16,7 @@ header{padding:10px 24px}
 main{padding:0 24px}
 nav{padding:8px 0;gap:6px}
 nav button{padding:8px 14px;font-size:12px}
-.game-layout{grid-template-columns:minmax(0,min(600px,calc((100dvh - 245px - var(--captured-space,0px)) * 0.90566))) minmax(260px,360px);gap:24px;justify-content:center}
+.game-layout{grid-template-columns:minmax(0,min(600px,calc((100dvh - 284px - var(--captured-space,0px)) * 0.90566))) minmax(260px,360px);gap:24px;justify-content:center}
 .player-bar{padding:5px 3px;min-height:38px}
 .avatar{width:28px;height:28px}
 .game-panel{padding:20px;margin-top:38px}
@@ -50,7 +50,7 @@ dialog .moves{max-height:35dvh}
   header{padding:8px 16px}
   main{padding:0 12px}
   .game-layout{grid-template-columns:minmax(0,1fr);gap:8px}
-  .play-area{width:min(100%,max(calc(220px - var(--captured-space,0px) * 0.90566),calc((100dvh - 365px - var(--captured-space,0px)) * 0.90566)));margin:auto}
+  .play-area{width:min(100%,max(calc(185px - var(--captured-space,0px) * 0.90566),calc((100dvh - 404px - var(--captured-space,0px)) * 0.90566)));margin:auto}
   .game-panel{margin:0;padding:12px}
   .game-panel .eyebrow{display:none}
   .game-panel h2{font-size:20px;margin:0 0 4px}
@@ -74,3 +74,21 @@ dialog .moves{max-height:35dvh}
   header{flex-wrap:wrap;gap:8px}
   .header-actions{margin-left:auto;flex-wrap:wrap;justify-content:flex-end}
 }
+.peer-list{display:grid;gap:8px;margin-top:12px}
+.peer-list details{margin:0;padding:0;border:1px solid #4b6053;border-radius:8px;background:#263c32}
+.peer-list summary{padding:10px 12px;color:#eae8dd}
+.peer-list summary:focus-visible{outline:3px solid #ecbc75;outline-offset:3px}
+.peer-list details button{margin:0 12px 12px}
+.connected-peers{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin:5px 0;padding:5px 12px}
+.connected-peers h2{font:16px Georgia,serif;margin:0}
+.connected-peers .peer-list{display:flex;gap:8px;flex-wrap:wrap;margin:0}
+.connected-peers .peer-list p{margin:0}
+.connected-peers .peer-list summary{padding:7px 10px}
+.connected-peers>button{padding:7px 10px;font-size:12px}
+.invitation-toasts{position:fixed;right:max(12px,env(safe-area-inset-right));bottom:max(12px,env(safe-area-inset-bottom));z-index:10;display:grid;gap:8px;width:min(340px,calc(100vw - 24px));max-height:60dvh;overflow-y:auto;pointer-events:none}
+.invitation-toast{padding:12px;background:#20362b;border:1px solid #62765c;border-radius:10px;box-shadow:0 6px 24px #0008;pointer-events:auto}
+.invitation-toast p{margin:0}
+.invitation-toast .actions{margin-top:8px}
+.toast-heading{display:flex;align-items:start;gap:8px}
+.toast-heading p{flex:1}
+.toast-heading>button{padding:2px 8px;font-size:18px;line-height:1;background:transparent}

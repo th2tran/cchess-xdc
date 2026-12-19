@@ -48,6 +48,51 @@ describe('chat event replay', () => {
     expect(isEvent({ ...lobby[0], player: null })).toBe(false);
     expect(isEvent({ ...lobby[0], clock: Infinity })).toBe(false);
     expect(isEvent({ ...lobby[0], type: 'move', move: 'a0x0', match: 'm', parent: 'p' })).toBe(false);
+    expect(isEvent({ id: 'a', clock: 1, player: a, type: 'availability', room: 'availability', available: 'yes' })).toBe(false);
+    expect(isEvent({ id: 'a', clock: 1, player: a, type: 'invite', room: 'r', target: '' })).toBe(false);
+    expect(isEvent({ id: 'a', clock: 1, player: a, type: 'respond', room: 'r', invite: 'i', accept: 'yes' })).toBe(false);
+  });
+  it('replays availability and an accepted invitation deterministically', () => {
+    const events: Event[] = [
+      { id: 'a-on', clock: 1, player: a, type: 'availability', room: 'availability', available: true },
+      { id: 'b-on', clock: 1, player: b, type: 'availability', room: 'availability', available: true },
+      { id: 'invite', clock: 2, player: a, type: 'invite', room: 'duel', target: b.id },
+      { id: 'accept', clock: 3, player: b, type: 'respond', room: 'duel', invite: 'invite', accept: true },
+      { id: 'move', clock: 4, player: a, type: 'move', room: 'duel', match: 'duel:0:1', parent: 'accept', move: 'a3a4' },
+      { id: 'b-off', clock: 5, player: b, type: 'availability', room: 'availability', available: false },
+    ];
+    for (const input of [events, [...events].reverse().concat(events)]) {
+      const state = replay(input);
+      expect(state.peers).toEqual([a]);
+      expect(state.invitations[0].status).toBe('accepted');
+      expect(state.rooms[0]).toMatchObject({ kind: 'duel', started: true, players: [a, b] });
+      expect(state.rooms[0].matches[0].game.moves).toEqual(['a3a4']);
+      expect(state.ignored.size).toBe(0);
+    }
+  });
+  it('replays invitations to realtime peers without persisted availability', () => {
+    const invite: Event = { id: 'invite', clock: 1, player: a, type: 'invite', room: 'duel', target: b.id, targetName: b.name };
+    const accept: Event = { id: 'accept', clock: 2, player: b, type: 'respond', room: 'duel', invite: 'invite', accept: true };
+    const state = replay([accept, invite]);
+    expect(state.rooms[0].matches[0]).toMatchObject({ red: a, black: b, head: 'accept' });
+    expect(state.ignored.size).toBe(0);
+    expect(isEvent({ ...invite, targetName: '' })).toBe(false);
+  });
+  it('rejects invalid invitations and only lets the recipient respond once', () => {
+    const events: Event[] = [
+      { id: 'a-on', clock: 1, player: a, type: 'availability', room: 'availability', available: true },
+      { id: 'b-on', clock: 1, player: b, type: 'availability', room: 'availability', available: true },
+      { id: 'self', clock: 2, player: a, type: 'invite', room: 'self', target: a.id },
+      { id: 'unknown', clock: 2, player: a, type: 'invite', room: 'unknown', target: c.id },
+      { id: 'invite', clock: 2, player: a, type: 'invite', room: 'duel', target: b.id },
+      { id: 'wrong', clock: 3, player: c, type: 'respond', room: 'duel', invite: 'invite', accept: true },
+      { id: 'decline', clock: 4, player: b, type: 'respond', room: 'duel', invite: 'invite', accept: false },
+      { id: 'late', clock: 5, player: b, type: 'respond', room: 'duel', invite: 'invite', accept: true },
+    ];
+    const state = replay(events);
+    expect([...state.ignored].sort()).toEqual(['late', 'self', 'unknown', 'wrong']);
+    expect(state.invitations[0].status).toBe('declined');
+    expect(state.rooms).toHaveLength(0);
   });
   it('limits duels to two players and tournaments to eight players', () => {
     const create: Event = { id: 'create', clock: 1, player: a, type: 'create', room: 'room', title: 'Duel', kind: 'duel' };

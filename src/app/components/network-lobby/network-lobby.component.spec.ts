@@ -9,6 +9,17 @@ function room(): Room {
   return { id: 'r', title: 'Cup', kind: 'tournament', host: 'a', players: [alice, bob], started: false, matches: [] };
 }
 describe('NetworkLobbyComponent', () => {
+  it('directs 1-on-1 players to the common peer panel', async () => {
+    const fixture = TestBed.createComponent(NetworkLobbyComponent);
+    fixture.componentRef.setInput('mode', 'duel');
+    fixture.componentRef.setInput('rooms', []);
+    fixture.componentRef.setInput('player', alice);
+    await fixture.whenStable();
+    const root: HTMLElement = fixture.nativeElement;
+    expect(root.textContent).not.toContain('Create match');
+    expect(root.textContent).toContain('connected peer from the panel above');
+    expect(root.textContent).not.toContain('Make myself available');
+  });
   it('restricts starting to the host and disables pending actions', async () => {
     const fixture = TestBed.createComponent(NetworkLobbyComponent), r = room();
     fixture.componentRef.setInput('mode', 'tournament');

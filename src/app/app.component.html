@@ -18,6 +18,42 @@
       <button (click)="selectMode(option.id)" [class.active]="mode === option.id" [attr.aria-pressed]="mode === option.id">{{ option.label }}</button>
     }
   </nav>
+  <section class="panel connected-peers" aria-labelledby="connected-peers-title">
+    <h2 id="connected-peers-title">Connected peers</h2>
+    <div class="peer-list">
+      @for (peer of network.peers; track peer.id) {
+        <details #peerMenu (contextmenu)="openPeerMenu($event, peerMenu)">
+          <summary>{{ peer.name }}</summary>
+          <button (click)="invitePeer(peer); peerMenu.open = false" [disabled]="!!network.pending || !ready">
+            Invite to 1-on-1 match
+          </button>
+        </details>
+      } @empty { <p class="empty">No connected peers.</p> }
+    </div>
+    @if (hiddenIncomingInvitations.length) {
+      <button (click)="showHiddenInvitations()">Review invitations ({{ hiddenIncomingInvitations.length }})</button>
+    }
+  </section>
+  <section class="invitation-toasts" aria-label="Match invitations" aria-live="polite" aria-relevant="additions text">
+    @for (invitation of incomingInvitations; track invitation.id) {
+      <article class="invitation-toast">
+        <div class="toast-heading">
+          <p>{{ invitation.from.name }} invited you to a 1-on-1 match.</p>
+          <button (click)="dismissInvitation(invitation)" [attr.aria-label]="'Dismiss invitation from ' + invitation.from.name">×</button>
+        </div>
+        <div class="actions">
+          <button class="primary" (click)="respondToInvite({ invitation, accept: true })" [disabled]="!!network.pending || !ready">Accept</button>
+          <button (click)="respondToInvite({ invitation, accept: false })" [disabled]="!!network.pending || !ready">Decline</button>
+        </div>
+      </article>
+    }
+    @for (invitation of outgoingInvitations; track invitation.id) {
+      <article class="invitation-toast toast-heading">
+        <p>Invitation to {{ invitation.to.name }} · {{ invitation.status === 'pending' ? 'Awaiting response' : 'Declined' }}</p>
+        <button (click)="dismissInvitation(invitation)" [attr.aria-label]="'Dismiss invitation to ' + invitation.to.name">×</button>
+      </article>
+    }
+  </section>
   @if (error) {
     <div role="alert" class="error">{{ error }} <button (click)="error = ''" aria-label="Dismiss error">×</button></div>
   }
