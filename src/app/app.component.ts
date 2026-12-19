@@ -129,7 +129,7 @@ export class AppComponent implements OnInit, OnDestroy {
         if (id !== this.requestId) return;
         this.stopEngine(); this.error = `Engine failed: ${event.message || 'worker could not load'}`; this.render();
       };
-      this.worker.postMessage({ id, moves: this.local.moves, level: purpose === 'hint' ? 'advanced' : this.level });
+      this.worker.postMessage({ id, moves: this.local.moves, level: purpose === 'hint' ? 'advanced' : this.level, purpose });
     });
     if (this.error) this.stopEngine();
   }

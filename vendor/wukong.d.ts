@@ -9,8 +9,9 @@ export interface Wukong {
   moveToString(move: number): string;
   getCaptureFlag(move: number): number;
   makeMove(move: number): void;
+  takeBack(): void;
   resetSearchPly(): void;
   setTimeControl(control: { timeSet: number; stopTime: number; stopped: number; time: number }): void;
-  search(depth: number): number;
+  search(depth: number, rootMoves?: number[]): number;
 }
 export function Engine(hashMb?: number): Wukong;

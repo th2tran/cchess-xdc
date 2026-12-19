@@ -90,6 +90,13 @@ is selected so you can click the destination to play it. Hints never play moves
 automatically; they are available only on your turn and clear after a move,
 takeback, difficulty change, new game, or mode change.
 
+Hints exclude checking moves that return to a previously seen position when
+every intervening move by that player was also a check. Wukong searches the
+remaining moves at Advanced difficulty, so a hint breaks a known perpetual-check
+cycle before it causes a loss. If no safe hint exists, the game explains why
+instead of suggesting a cycle-continuing move. This does not predict every
+possible future perpetual check or change the opponent's selected difficulty.
+
 The board shows each player's latest move as an arrow beneath the pieces:
 solid red for Red, dashed dark for Black. Paths follow board rotation and
 refresh from the move history, including after takebacks or reopening a game.
@@ -119,6 +126,8 @@ no search table; the worker allocates 4 MiB of nominal search entries. The full
 upstream license is in `vendor/LICENSE.wukong`.
 The quiet-ply counter also resets on pawn moves to implement the house rule
 consistently in both game adjudication and engine search.
+The engine also accepts a root-move allowlist so hint search can exclude
+perpetual-check continuations without altering normal computer searches.
 
 ## Network behavior
 

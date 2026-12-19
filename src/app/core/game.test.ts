@@ -120,6 +120,29 @@ describe('Wukong rules integration', () => {
     expect(game.engine.getSixty()).toBe(120);
     expect(game.result).toBe('black');
   });
+  it.each([
+    { side: 'red', fen: '4k4/9/5R3/9/4P4/9/9/9/9/4K4 w - - 0 1', cycle: ['f7e7', 'e9f9', 'e7f7', 'f9e9'], continuation: 'f7e7' },
+    { side: 'black', fen: '4k4/9/9/9/9/4p4/9/5r3/9/4K4 b - - 0 1', cycle: ['f2e2', 'e0f0', 'e2f2', 'f0e0'], continuation: 'f2e2' },
+  ])('identifies $side perpetual-check continuations without changing the game', ({ fen, cycle, continuation }) => {
+    const game = new Game(fen);
+    for (const move of cycle) expect(game.play(move)).toBe(true);
+    const legal = game.legal, quiet = game.engine.getSixty();
+    const pieces = Array.from({ length: 90 }, (_, i) => game.engine.getPiece(square(i % 9, Math.floor(i / 9))));
+    expect(game.perpetualCheckMoves).toContain(continuation);
+    expect(game.perpetualCheckMoves).toContain(continuation);
+    expect(game.legal).toEqual(legal);
+    expect(game.moves).toEqual(cycle);
+    expect(game.engine.getSixty()).toBe(quiet);
+    expect(game.result).toBeNull();
+    expect(game.captured).toEqual({ red: [], black: [] });
+    expect(Array.from({ length: 90 }, (_, i) => game.engine.getPiece(square(i % 9, Math.floor(i / 9))))).toEqual(pieces);
+  });
+  it('allows checks returning to an old position after the player breaks continuous checking', () => {
+    const game = new Game('4k4/9/5R3/9/4P4/9/9/9/9/4K4 w - - 0 1');
+    for (const move of ['f7e7', 'e9f9', 'e7f7', 'f9e9', 'f7g7', 'e9f9']) expect(game.play(move)).toBe(true);
+    expect(game.legal).toContain('g7f7');
+    expect(game.perpetualCheckMoves).not.toContain('g7f7');
+  });
   it('draws at 120 quiet plies but resets the counter for pawn moves', () => {
     const fen = 'rnbakabnr/9/1c5c1/p1p1p1p1p/9/9/P1P1P1P1P/1C5C1/9/RNBAKABNR w - - 119 1';
     const quiet = new Game(fen);

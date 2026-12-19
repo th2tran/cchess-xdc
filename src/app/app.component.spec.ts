@@ -7,7 +7,7 @@ class MockWorker {
   static instances: MockWorker[] = [];
   onmessage?: (event: MessageEvent) => void;
   onerror?: (event: ErrorEvent) => void;
-  request?: { id: number; moves: string[]; level: Level };
+  request?: { id: number; moves: string[]; level: Level; purpose: 'move' | 'hint' };
   terminate = vi.fn();
   constructor() { MockWorker.instances.push(this); }
   postMessage(request: NonNullable<MockWorker['request']>) { this.request = request; }
@@ -45,7 +45,7 @@ describe('computer move hints', () => {
     app.requestHint();
     expect(MockWorker.instances).toHaveLength(1);
     const worker = MockWorker.instances[0];
-    expect(worker.request).toMatchObject({ moves: [], level: 'advanced' });
+    expect(worker.request).toMatchObject({ moves: [], level: 'advanced', purpose: 'hint' });
     expect(app.level).toBe(level);
     worker.reply({ move: 'a3a4' });
     expect(app.sound.play).not.toHaveBeenCalled();
@@ -60,7 +60,7 @@ describe('computer move hints', () => {
     expect(app.hint).toBe('');
     expect(app.hintThinking).toBe(false);
     expect(app.busy).toBe(true);
-    expect(MockWorker.instances[1].request).toMatchObject({ moves: ['a3a4'], level });
+    expect(MockWorker.instances[1].request).toMatchObject({ moves: ['a3a4'], level, purpose: 'move' });
   });
   it('disallows hints on the computer turn and in network mode, and discards cancelled replies', async () => {
     const app = await createApp();

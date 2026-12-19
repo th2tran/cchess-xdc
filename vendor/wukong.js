@@ -146,6 +146,7 @@ var Engine = function(hashMb = 16) {
     
     // plies
     var searchPly = 0;
+    var searchRootMoves = null;
     var gamePly = 0;
     
     
@@ -1481,6 +1482,7 @@ var Engine = function(hashMb = 16) {
       for (let count = 0; count < moveList.length; count++) {
         sortMoves(count, moveList);
         let move = moveList[count].move;
+        if (searchPly === 0 && searchRootMoves && !searchRootMoves.has(move)) continue;
         if (makeMove(move) == 0) continue;
         legalMoves++;
         
@@ -1554,12 +1556,13 @@ var Engine = function(hashMb = 16) {
     }
     
     // search position for the best move
-    function searchPosition(depth) {
+    function searchPosition(depth, rootMoves) {
       let start = Date.now();
       let score = 0;
       let lastBestMove = 0;
       
       clearSearch();
+      searchRootMoves = rootMoves ? new Set(rootMoves) : null;
 
       // iterative deepening
       for (let currentDepth = 1; currentDepth <= depth; currentDepth++) {
@@ -1716,7 +1719,7 @@ var Engine = function(hashMb = 16) {
       resetTimeControl: function() { resetTimeControl(); },
       setTimeControl: function(timeControl) { setTimeControl(timeControl); },
       getTimeControl: function() { return JSON.parse(JSON.stringify(timing))},
-      search: function(depth) { return searchPosition(depth) },
+      search: function(depth, rootMoves) { return searchPosition(depth, rootMoves) },
       
       // uci
       setHashSize: function(Mb) { setHashSize(Mb); },

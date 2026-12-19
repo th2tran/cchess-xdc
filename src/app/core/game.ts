@@ -41,6 +41,25 @@ export class Game {
     this.engine.resetSearchPly();
     return this.engine.generateLegalMoves().map(({ move }) => this.engine.moveToString(move));
   }
+  get perpetualCheckMoves(): string[] {
+    if (this.result) return [];
+    this.engine.resetSearchPly();
+    const side = this.turn;
+    return this.engine.generateLegalMoves().flatMap(({ move }) => {
+      this.engine.makeMove(move);
+      try {
+        if (!this.check) return [];
+        const occurrences = this.positions.get(this.positionKey());
+        const previous = occurrences?.at(-1);
+        if (previous === undefined) return [];
+        const checks = this.checks.slice(previous).filter(move => move.side === side);
+        return checks.every(move => move.check) ? [this.engine.moveToString(move)] : [];
+      } finally {
+        this.engine.takeBack();
+        this.engine.resetSearchPly();
+      }
+    });
+  }
   play(text: string): boolean {
     if (this.result) return false;
     this.engine.resetSearchPly();
@@ -73,11 +92,14 @@ export class Game {
     return true;
   }
   private recordPosition(): number[] {
-    const key = Array.from({ length: 90 }, (_, i) => this.engine.getPiece(square(i % 9, Math.floor(i / 9)))).join(',') + this.turn;
+    const key = this.positionKey();
     const occurrences = this.positions.get(key) ?? [];
     occurrences.push(this.moves.length);
     this.positions.set(key, occurrences);
     return occurrences;
+  }
+  private positionKey(): string {
+    return Array.from({ length: 90 }, (_, i) => this.engine.getPiece(square(i % 9, Math.floor(i / 9)))).join(',') + this.turn;
   }
   private updateResult(): void {
     const pieces = Array.from({ length: 90 }, (_, i) => this.engine.getPiece(square(i % 9, Math.floor(i / 9))));

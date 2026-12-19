@@ -1,0 +1,58 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { Game } from './game';
+import { searchMove } from './engine-search';
+
+describe('perpetual-check-safe hints', () => {
+  beforeEach(() => vi.stubGlobal('document', undefined));
+  afterEach(() => vi.unstubAllGlobals());
+
+  it.each([
+    { side: 'red', fen: '4k4/9/5R3/9/4P4/9/9/9/9/4K4 w - - 0 1', cycle: ['f7e7', 'e9f9', 'e7f7', 'f9e9'], continuation: 'f7e7' },
+    { side: 'black', fen: '4k4/9/9/9/9/4p4/9/5r3/9/4K4 b - - 0 1', cycle: ['f2e2', 'e0f0', 'e2f2', 'f0e0'], continuation: 'f2e2' },
+  ])('uses Advanced search to break a $side checking cycle', ({ fen, cycle, continuation }) => {
+    const game = new Game(fen, 1);
+    for (const move of cycle) expect(game.play(move)).toBe(true);
+    const search = vi.spyOn(game.engine, 'search');
+    const hint = searchMove(game, 'advanced', 'hint');
+    expect(game.legal).toContain(hint);
+    expect(hint).not.toBe(continuation);
+    expect(game.perpetualCheckMoves).not.toContain(hint);
+    const [depth, candidates] = search.mock.calls[0];
+    expect(depth).toBe(6);
+    expect(candidates?.map(move => game.engine.moveToString(move))).not.toContain(continuation);
+    expect(game.moves).toEqual(cycle);
+    expect(game.result).toBeNull();
+  }, 10000);
+  it('reports when no safe hint exists instead of searching or returning an unsafe move', () => {
+    const game = new Game();
+    vi.spyOn(game, 'perpetualCheckMoves', 'get').mockReturnValue(game.legal);
+    const search = vi.spyOn(game.engine, 'search');
+    expect(() => searchMove(game, 'advanced', 'hint')).toThrow('No hint can avoid perpetual check');
+    expect(search).not.toHaveBeenCalled();
+    expect(game.moves).toEqual([]);
+  });
+  it('keeps normal computer search unrestricted', () => {
+    const game = new Game(undefined, 1);
+    const exclusions = vi.spyOn(game, 'perpetualCheckMoves', 'get');
+    const search = vi.spyOn(game.engine, 'search');
+    expect(game.legal).toContain(searchMove(game, 'beginner', 'move'));
+    expect(exclusions).not.toHaveBeenCalled();
+    expect(search).toHaveBeenCalledWith(1, undefined);
+  });
+  it('enforces root allowlists across iterative deepening and successive searches', () => {
+    const game = new Game(undefined, 1);
+    const legal = game.engine.generateLegalMoves();
+    for (const text of ['a3a4', 'c3c4']) {
+      const move = legal.find(({ move }) => game.engine.moveToString(move) === text)!.move;
+      game.engine.setTimeControl({ timeSet: 1, stopTime: Date.now() + 2000, stopped: 0, time: 2000 });
+      expect(game.engine.moveToString(game.engine.search(2, [move]))).toBe(text);
+    }
+    expect(game.moves).toEqual([]);
+  });
+  it('keeps winning moves available when no checking cycle exists', () => {
+    const game = new Game('4k4/3R1R3/4R4/9/9/9/9/9/9/3K5 w - - 0 1', 1);
+    const hint = searchMove(game, 'advanced', 'hint');
+    expect(game.play(hint)).toBe(true);
+    expect(game.result).toBe('red');
+  });
+});
