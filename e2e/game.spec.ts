@@ -75,6 +75,52 @@ test('computer play uses the worker, restores history, and remains usable on mob
   expect(errors).toEqual([]);
 });
 
+test('checkmate is obvious on the board and survives reload and rotation', async ({ page }) => {
+  await page.addInitScript(() => {
+    if (!localStorage.getItem('xiangqi-solo')) {
+      localStorage.setItem('xiangqi-solo', JSON.stringify({
+        moves: [
+          'g0e2', 'f9e8', 'b2b9', 'e8d7', 'b0a2', 'h7h0', 'i0h0', 'b7c7',
+          'a2b0', 'c7c3', 'h2h7', 'a9a7', 'h7h3', 'c3d3', 'e2g4', 'e9f9',
+          'a0a1', 'f9f8', 'h3h1', 'd3b3', 'h0i0', 'b3b5', 'i0i2', 'b5c5',
+          'b9b5', 'c5e5', 'h1e1', 'a7b7', 'c0e2', 'b7b6', 'a1a2', 'e5d5',
+          'b0d1', 'd5d6', 'e2c4', 'd6d3', 'e1e6', 'b6b7', 'b5a5', 'd9e8',
+          'a5c5', 'd3g3', 'e6e4', 'g3f3', 'c5d5', 'f3a3', 'i2e2', 'c9e7',
+          'd1b0', 'i9i8', 'd5g5', 'a3a5', 'g5d5', 'c6c5', 'e2h2', 'b7b0',
+          'd5a5', 'b0b1', 'e4e5', 'b1f1', 'h2h4', 'h9i7', 'h4h6', 'i8i9',
+          'e5h5', 'f1e1', 'd0e1', 'a6a5', 'a2a3', 'i9h9', 'h5h2', 'a5a4',
+          'g4i2', 'e7c9', 'h2f2', 'e8d9', 'h6h2', 'c9e7', 'f2a2', 'a4a3',
+          'h2c2', 'd7e8', 'c2f2', 'e8f7', 'f2d2', 'h9h3', 'd2d1', 'c5c4',
+          'e1d0', 'h3i3', 'a2f2', 'i3f3', 'f2g2', 'f3f0', 'e0f0', 'e7c5',
+          'g2e2', 'i7g8', 'd1f1', 'i6i5',
+        ], result: null, human: 'red', level: 'beginner',
+      }));
+    }
+  });
+  await page.setViewportSize({ width: 360, height: 640 });
+  await open(page);
+  await expect(page.locator('.mate-banner')).toHaveCount(0);
+  await move(page, 'f1', 'f7');
+  const banner = page.locator('.board .mate-banner');
+  await expect(banner).toContainText('Checkmate');
+  await expect(banner).toContainText('Red wins');
+  await expect(banner).toBeInViewport({ ratio: 1 });
+  await expect(banner).toHaveCSS('pointer-events', 'none');
+  await expect(page.locator('.checkmated')).toHaveCount(1);
+  await expect(page.locator('[data-square="f8"]')).toHaveClass(/checkmated/);
+  await expect(page.locator('[data-square="f8"] svg text')).toHaveText('將');
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  await page.reload();
+  await expect(banner).toContainText('Checkmate');
+  await page.getByRole('button', { name: /Match options/ }).click();
+  await page.getByRole('button', { name: 'Flip board', exact: true }).click();
+  await expect(page.locator('[data-square="f8"]')).toHaveClass(/checkmated/);
+  await expect(banner).toBeInViewport({ ratio: 1 });
+  await page.getByRole('button', { name: 'Take back', exact: true }).click();
+  await expect(banner).toHaveCount(0);
+  await expect(page.locator('.checkmated')).toHaveCount(0);
+});
+
 test('captured pieces follow each player, rotation, restoration and takeback', async ({ page }) => {
   await page.addInitScript(() => {
     if (!localStorage.getItem('xiangqi-solo')) {

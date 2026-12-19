@@ -63,10 +63,11 @@ export class BoardComponent {
       const piece = game.engine.getPiece(square(flipped ? 8 - f : f, flipped ? 9 - r : r));
       const color: 'red' | 'black' = piece > 7 ? 'black' : 'red', isLegal = legal.includes(coord);
       const hinted = this.hint().length === 4 && (this.hint().slice(0, 2) === coord || this.hint().slice(2) === coord);
+      const checkmated = (piece === 7 && game.checkmatedSide === 'red') || (piece === 14 && game.checkmatedSide === 'black');
       return { coord, glyph: pieceGlyphs[piece], piece, legal: isLegal, last: !!last?.includes(coord),
-        selected: coord === selected, hinted, color, left: (40 + f * 50) / 480 * 100,
+        selected: coord === selected, hinted, checkmated, color, left: (40 + f * 50) / 480 * 100,
         top: (40 + r * 50) / 530 * 100,
-        label: `${coord}${piece ? ` ${color} ${pieceNames[piece]}` : ' empty'}${isLegal ? ', legal destination' : ''}${hinted ? ', suggested move' : ''}` };
+        label: `${coord}${piece ? ` ${color} ${pieceNames[piece]}` : ' empty'}${isLegal ? ', legal destination' : ''}${hinted ? ', suggested move' : ''}${checkmated ? ', checkmated' : ''}` };
     });
   }
   fileLabel(f: number): string { return 'abcdefghi'[this.flipped() ? 8 - f : f]; }

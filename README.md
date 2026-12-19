@@ -96,6 +96,9 @@ refresh from the move history, including after takebacks or reopening a game.
 Captured pieces appear beside each player's edge of the board: Red displays
 captured black pieces, and Black displays captured red pieces. The trays rotate
 with the board and update after takebacks, replays, or starting a new game.
+Checkmate displays a prominent banner across the river naming the winner and
+outlines the defeated general. It follows board rotation and restored history,
+and clears after a takeback or new game. Other endings are not labeled checkmate.
 
 Wukong validates moves, including checks, palace boundaries, facing generals,
 horse blocking, elephant eyes, river restrictions, and cannon screens.

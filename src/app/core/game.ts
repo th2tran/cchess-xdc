@@ -10,7 +10,7 @@ export const levels: Record<Level, { depth: number; milliseconds: number }> = {
 export const opposite = (side: Side): Side => side === 'red' ? 'black' : 'red';
 export function gameStatus(game: Game, thinking = false): string {
   if (game.result === 'draw') return 'Draw';
-  if (game.result) return `${game.result === 'red' ? 'Red' : 'Black'} wins${game.perpetualCheckBy ? ' · Perpetual check' : ''}`;
+  if (game.result) return `${game.result === 'red' ? 'Red' : 'Black'} wins${game.checkmatedSide ? ' · Checkmate' : game.perpetualCheckBy ? ' · Perpetual check' : ''}`;
   if (thinking) return 'Wukong is thinking…';
   return `${game.turn === 'red' ? 'Red' : 'Black'} to move${game.check ? ' · Check!' : ''}`;
 }
@@ -24,6 +24,7 @@ export class Game {
   lastMoveCaptured = false;
   result: Side | 'draw' | null = null;
   perpetualCheckBy: Side | null = null;
+  checkmatedSide: Side | null = null;
   private positions = new Map<string, number[]>();
   private checks: { side: Side; check: boolean }[] = [];
 
@@ -82,6 +83,9 @@ export class Game {
     const pieces = Array.from({ length: 90 }, (_, i) => this.engine.getPiece(square(i % 9, Math.floor(i / 9))));
     if (!pieces.includes(7)) this.result = 'black';
     else if (!pieces.includes(14)) this.result = 'red';
-    else if (this.legal.length === 0) this.result = opposite(this.turn);
+    else if (this.legal.length === 0) {
+      if (this.check) this.checkmatedSide = this.turn;
+      this.result = opposite(this.turn);
+    }
   }
 }

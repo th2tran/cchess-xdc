@@ -53,3 +53,35 @@
 .board .cell.black {
   color: #24201c;
 }
+
+.board .cell.piece.checkmated {
+  outline: 4px solid #a52520;
+  outline-offset: 2px;
+  box-shadow: 0 0 0 8px #fff0cd, 0 0 18px 10px #a5252070;
+}
+
+.mate-banner {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  max-width: 95%;
+  padding: 4px 10px;
+  border: 2px solid #f2cb88;
+  border-radius: 6px;
+  background: #79251f;
+  color: #fff0cd;
+  box-shadow: 0 3px 12px #35110c70;
+  font-size: clamp(10px, 2vw, 16px);
+  white-space: nowrap;
+  pointer-events: none;
+}
+
+.mate-banner strong {
+  text-transform: uppercase;
+  letter-spacing: .04em;
+}

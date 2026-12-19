@@ -100,4 +100,59 @@ describe('BoardComponent', () => {
     expect(root.querySelector('[data-side="black"] circle')?.getAttribute('cy')).toBe('340');
     expect(root.querySelector('.board')?.getAttribute('aria-label')).toContain('black last move: a6 to a5');
   });
+  it.each([
+    { fen: '4k4/3RRR3/9/9/9/9/9/9/9/3K5 b - - 0 1', square: 'e9', winner: 'Red', glyph: '將' },
+    { fen: '3k5/9/9/9/9/9/9/9/3rrr3/4K4 w - - 0 1', square: 'e0', winner: 'Black', glyph: '帥' },
+  ])('marks the defeated general at $square and keeps its artwork visible when flipped', async ({ fen, square, winner, glyph }) => {
+    const fixture = TestBed.createComponent(BoardComponent);
+    fixture.componentRef.setInput('game', new Game(fen));
+    await fixture.whenStable();
+    const root: HTMLElement = fixture.nativeElement;
+    expect(root.querySelector('.mate-banner')?.textContent).toContain('Checkmate');
+    expect(root.querySelector('.mate-banner')?.textContent).toContain(`${winner} wins`);
+    expect(root.querySelectorAll('.checkmated')).toHaveLength(1);
+    const general = root.querySelector<HTMLButtonElement>(`[data-square="${square}"]`)!;
+    expect(general.classList.contains('checkmated')).toBe(true);
+    expect(general.getAttribute('aria-label')).toContain('checkmated');
+    expect(general.querySelector('svg text')?.textContent).toBe(glyph);
+    const top = general.style.top;
+    fixture.componentRef.setInput('flipped', true);
+    await fixture.whenStable();
+    expect(general.style.top).not.toBe(top);
+    expect(general.classList.contains('checkmated')).toBe(true);
+    fixture.componentRef.setInput('game', new Game());
+    await fixture.whenStable();
+    expect(root.querySelector('.mate-banner')).toBeNull();
+    expect(root.querySelector('.checkmated')).toBeNull();
+  });
+  it('adds the mate indicator after a live move and clears it on takeback', async () => {
+    const fen = '4k4/3R1R3/4R4/9/9/9/9/9/9/3K5 w - - 0 1';
+    const fixture = TestBed.createComponent(BoardComponent), game = new Game(fen);
+    fixture.componentRef.setInput('game', game);
+    await fixture.whenStable();
+    const root: HTMLElement = fixture.nativeElement;
+    expect(root.querySelector('.mate-banner')).toBeNull();
+    expect(game.play('e7e8')).toBe(true);
+    fixture.changeDetectorRef.markForCheck();
+    await fixture.whenStable();
+    expect(root.querySelector('.mate-banner')).not.toBeNull();
+    fixture.componentRef.setInput('game', new Game(fen));
+    await fixture.whenStable();
+    expect(root.querySelector('.mate-banner')).toBeNull();
+  });
+  it('does not label stalemate or resignation while in check as checkmate', async () => {
+    const fixture = TestBed.createComponent(BoardComponent);
+    fixture.componentRef.setInput('game', new Game('4k4/3R1R3/9/9/9/9/9/9/9/3K5 b - - 0 1'));
+    await fixture.whenStable();
+    const root: HTMLElement = fixture.nativeElement;
+    expect(root.querySelector('.mate-banner')).toBeNull();
+    const resigned = new Game('4k4/4R4/9/9/9/9/9/9/9/3K5 b - - 0 1');
+    expect(resigned.check).toBe(true);
+    expect(resigned.result).toBeNull();
+    resigned.result = 'red';
+    fixture.componentRef.setInput('game', resigned);
+    await fixture.whenStable();
+    expect(root.querySelector('.mate-banner')).toBeNull();
+    expect(root.querySelector('.checkmated')).toBeNull();
+  });
 });

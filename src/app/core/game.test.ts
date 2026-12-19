@@ -53,6 +53,22 @@ describe('Wukong rules integration', () => {
     const game = new Game('4k4/3R1R3/9/9/9/9/9/9/9/3K5 b - - 0 1');
     expect(game.check).toBe(false);
     expect(game.result).toBe('red');
+    expect(game.checkmatedSide).toBeNull();
+  });
+  it.each([
+    { loser: 'black', winner: 'red', fen: '4k4/3R1R3/4R4/9/9/9/9/9/9/3K5 w - - 0 1', move: 'e7e8' },
+    { loser: 'red', winner: 'black', fen: '3k5/9/9/9/9/9/9/4r4/3r1r3/4K4 b - - 0 1', move: 'e2e1' },
+  ])('records checkmate against $loser after a mating move and replay', ({ loser, winner, fen, move }) => {
+    const game = new Game(fen);
+    expect(game.checkmatedSide).toBeNull();
+    expect(game.play(move)).toBe(true);
+    expect(game.result).toBe(winner);
+    expect(game.checkmatedSide).toBe(loser);
+    expect(gameStatus(game)).toContain('Checkmate');
+    const restored = new Game(fen);
+    for (const move of game.moves) expect(restored.play(move)).toBe(true);
+    expect(restored.checkmatedSide).toBe(loser);
+    expect(new Game(fen).checkmatedSide).toBeNull();
   });
   it('draws on the third occurrence, not the second', () => {
     const game = new Game();
@@ -72,6 +88,7 @@ describe('Wukong rules integration', () => {
     for (const move of cycle) expect(game.play(move)).toBe(true);
     expect(game.result).toBe(winner);
     expect(game.perpetualCheckBy).toBe(side);
+    expect(game.checkmatedSide).toBeNull();
     expect(gameStatus(game)).toContain('Perpetual check');
     expect(game.legal).toEqual([]);
     expect(game.play(cycle[0])).toBe(false);

@@ -33,12 +33,17 @@
   @for (cell of cells; track cell.coord) {
     <button class="cell" [class.piece]="cell.piece" [class.red]="cell.color === 'red'" [class.black]="cell.color === 'black'"
       [class.selected]="cell.selected" [class.legal]="cell.legal" [class.last]="cell.last"
-      [class.hint]="cell.hinted"
+      [class.hint]="cell.hinted" [class.checkmated]="cell.checkmated"
       [style.left.%]="cell.left" [style.top.%]="cell.top" [attr.data-square]="cell.coord"
       [attr.aria-label]="cell.label" [attr.aria-pressed]="cell.selected" (click)="squareSelected.emit(cell.coord)">
       @if (cell.piece) {
         <app-chess-piece [glyph]="cell.glyph" [side]="cell.color" />
       } @else if (cell.legal) { <span class="dot"></span> }
     </button>
+  }
+  @if (game().checkmatedSide) {
+    <div class="mate-banner" role="status">
+      <strong>Checkmate</strong><span>{{ game().result === 'red' ? 'Red' : 'Black' }} wins</span>
+    </div>
   }
 </div>
