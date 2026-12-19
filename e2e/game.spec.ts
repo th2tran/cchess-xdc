@@ -1,13 +1,13 @@
 import { chromium, test, expect, type Page } from '@playwright/test';
 import { readFileSync } from 'node:fs';
 
-declare global { interface Window { moveSoundStarts: number; musicStarts: number; musicStops: number } }
+declare global { interface Window { moveSoundStarts: number; musicStarts: number; musicStops: number; musicSources: AudioBufferSourceNode[] } }
 async function monitorSounds(page: Page) {
   await page.addInitScript(() => {
     window.moveSoundStarts = 0;
     const start = AudioBufferSourceNode.prototype.start;
     AudioBufferSourceNode.prototype.start = function (when, offset, duration) {
-      if (!this.loop) window.moveSoundStarts++;
+      if (this.buffer && this.buffer.duration < 2) window.moveSoundStarts++;
       return start.call(this, when, offset, duration);
     };
   });
@@ -18,14 +18,15 @@ async function monitorMusic(page: Page) {
   await page.addInitScript(() => {
     window.musicStarts = 0;
     window.musicStops = 0;
+    window.musicSources = [];
     const start = AudioBufferSourceNode.prototype.start;
     const stop = AudioBufferSourceNode.prototype.stop;
     AudioBufferSourceNode.prototype.start = function (when, offset, duration) {
-      if (this.loop) window.musicStarts++;
+      if (this.buffer && this.buffer.duration >= 2) { window.musicStarts++; window.musicSources.push(this); }
       return start.call(this, when, offset, duration);
     };
     AudioBufferSourceNode.prototype.stop = function (when) {
-      if (this.loop) window.musicStops++;
+      if (this.buffer && this.buffer.duration >= 2) window.musicStops++;
       return stop.call(this, when);
     };
   });
@@ -71,7 +72,7 @@ test('starts music on launch when autoplay is allowed and respects a saved mute 
   }
 });
 
-test('background music loops across screens and has an independent saved mute control', async ({ page }) => {
+test('background music plays across screens and has an independent saved mute control', async ({ page }) => {
   await monitorMusic(page);
   await open(page);
   expect(await page.evaluate(() => window.musicStarts)).toBe(0);
@@ -100,6 +101,20 @@ test('background music loops across screens and has an independent saved mute co
   expect(await page.evaluate(() => window.musicStarts)).toBe(0);
   await page.getByRole('button', { name: 'Enable background music' }).click();
   await expect.poll(() => page.evaluate(() => window.musicStarts)).toBe(1);
+});
+
+test('playlist reports a failed transition and retries the next track', async ({ page }) => {
+  await page.route('**/sounds/background_2.mp3', route => route.fulfill({ status: 404 }));
+  await monitorMusic(page);
+  await open(page);
+  await page.getByRole('button', { name: 'Game settings' }).click();
+  await expect.poll(() => page.evaluate(() => window.musicStarts)).toBe(1);
+  await page.evaluate(() => { Math.random = () => 0; window.musicSources[0].stop(); });
+  await expect(page.getByText('Music unavailable: Could not load background music: HTTP 404')).toBeVisible();
+  await page.unroute('**/sounds/background_2.mp3');
+  await page.getByRole('button', { name: 'Close game settings' }).click();
+  await expect.poll(() => page.evaluate(() => window.musicStarts)).toBe(2);
+  await expect(page.getByText('Music unavailable: Could not load background music: HTTP 404')).toHaveCount(0);
 });
 
 async function open(page: Page) {

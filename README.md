@@ -130,11 +130,11 @@ match play sounds. No external audio files or network requests are needed.
 Game settings is available in every mode; opponent difficulty and side choices
 are shown only when playing against the computer.
 
-An original, locally synthesized pentatonic instrumental loop starts when the
-app opens, if autoplay is allowed. Otherwise it starts on the first interaction.
-**Game settings → Music on/off** controls it independently of move sounds and
-saves the preference on this device. The music needs no audio downloads or
-network connection.
+The eight bundled background tracks play in shuffled cycles, without immediate repeats.
+Playback starts when the app opens if autoplay is allowed, or on the first
+interaction otherwise. **Game settings → Music on/off** controls it independently
+of move sounds and saves the preference on this device. The tracks are packaged
+with the app and do not require a network connection.
 
 **Game settings → Diagnostic log** records app, game, network, and audio
 events to help troubleshoot problems. Each logging level can be enabled or

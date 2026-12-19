@@ -11,6 +11,26 @@ https://creativecommons.org/publicdomain/zero/1.0/
 celebration.mp3 is "Victory" by Musheran, released under CC0 1.0:
 https://opengameart.org/content/victory-6
 
-background.mp3 is "Chinese Loop" by Umplix, from "Short Looping Songs",
-released under CC0 1.0. Converted from the original WAV to MP3.
-https://opengameart.org/content/short-looping-songs
+Background music is from OpenGameArt and released under CC0 1.0:
+https://creativecommons.org/publicdomain/zero/1.0/
+
+The following tracks are by Tozan:
+background_1.mp3: "Hyoshi Tiny Sparrow Short 1".
+https://opengameart.org/content/hyoshi-tiny-sparrow-short-1
+background_2.mp3: "Asianoriental1".
+https://opengameart.org/content/asianoriental1
+background_3.mp3: "Asianoriental2".
+https://opengameart.org/content/asianoriental2
+background_4.mp3: "Tyhosiasian".
+https://opengameart.org/content/tyhosiasian
+background_5.mp3: "Tyhosi Sparrow".
+https://opengameart.org/content/tyhosi-sparrow
+background_6.mp3: "Tyhosi Asian Sparrow 4 Kimono Market Zone".
+https://opengameart.org/content/tyhosi-asian-sparrow-4-kimono-market-zone
+background_7.mp3: "Orient Peace Valley".
+https://opengameart.org/content/orient-peace-valley
+
+background_8.mp3: "Four Sequence" by Indieteur.
+https://opengameart.org/content/four-sequence
+
+Tracks 1-7 were converted from the original OGG files to MP3.

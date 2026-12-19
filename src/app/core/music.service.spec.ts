@@ -8,6 +8,7 @@ class MockBuffer {
 class MockSource {
   buffer?: MockBuffer;
   loop = false;
+  onended: (() => void) | null = null;
   connect = vi.fn();
   start = vi.fn();
   stop = vi.fn();
@@ -54,21 +55,23 @@ describe('MusicService', () => {
       ok: true, arrayBuffer: async () => new ArrayBuffer(1),
     })));
   });
-  afterEach(() => vi.unstubAllGlobals());
+  afterEach(() => { vi.restoreAllMocks(); vi.unstubAllGlobals(); });
 
-  it('starts one continuous local loop after unlock and independently persists mute', async () => {
+  it('starts one local track after unlock and independently persists mute', async () => {
     const music = TestBed.inject(MusicService);
     music.initialize();
     expect(MockAudioContext.instances).toHaveLength(0);
     await Promise.all([music.unlock(), music.unlock()]);
     const context = MockAudioContext.instances[0];
     expect(context.sources).toHaveLength(1);
-    expect(context.sources[0].loop).toBe(true);
+    expect(context.sources[0].loop).toBe(false);
     expect(context.sources[0].start).toHaveBeenCalledOnce();
     expect(context.sources[0].buffer).toBe(context.buffers[0]);
-    expect(fetch).toHaveBeenCalledExactlyOnceWith('./sounds/background.mp3');
+    expect(fetch).toHaveBeenCalledExactlyOnceWith('./sounds/background_1.mp3');
 
+    const ended = context.sources[0].onended;
     music.toggle();
+    ended?.();
     expect(preferences.get('xiangqi-music')).toBe('off');
     expect(context.sources[0].stop).toHaveBeenCalledOnce();
     await music.unlock();
@@ -81,6 +84,52 @@ describe('MusicService', () => {
     music.ngOnDestroy();
     expect(context.sources[1].stop).toHaveBeenCalledOnce();
     expect(context.close).toHaveBeenCalledOnce();
+  });
+
+  it('shuffles all eight tracks and avoids repeats between cycles', async () => {
+    vi.spyOn(Math, 'random').mockReturnValue(0.999);
+    const paths = [
+      './sounds/background_1.mp3', './sounds/background_8.mp3', './sounds/background_7.mp3',
+      './sounds/background_6.mp3', './sounds/background_5.mp3', './sounds/background_4.mp3',
+      './sounds/background_3.mp3', './sounds/background_2.mp3', './sounds/background_8.mp3',
+      './sounds/background_7.mp3', './sounds/background_6.mp3', './sounds/background_5.mp3',
+      './sounds/background_4.mp3', './sounds/background_3.mp3', './sounds/background_2.mp3',
+      './sounds/background_1.mp3', './sounds/background_8.mp3',
+    ];
+    const music = TestBed.inject(MusicService);
+    await music.unlock();
+    const context = MockAudioContext.instances[0];
+    for (let index = 0; index < paths.length; index++) {
+      expect(fetch).toHaveBeenNthCalledWith(index + 1, paths[index]);
+      expect(context.sources[index].loop).toBe(false);
+      if (index < paths.length - 1) {
+        context.sources[index].onended?.();
+        await vi.waitFor(() => expect(context.sources).toHaveLength(index + 2));
+      }
+    }
+    music.ngOnDestroy();
+    expect(context.sources.at(-1)?.stop).toHaveBeenCalledOnce();
+  });
+
+  it('surfaces a failed automatic transition and retries the same track', async () => {
+    vi.spyOn(Math, 'random').mockReturnValue(0);
+    let fail = true;
+    vi.stubGlobal('fetch', vi.fn(async (path: string) =>
+      path.endsWith('background_2.mp3') && fail
+        ? { ok: false, status: 404, arrayBuffer: async () => new ArrayBuffer(1) }
+        : { ok: true, arrayBuffer: async () => new ArrayBuffer(1) }));
+    const music = TestBed.inject(MusicService);
+    await music.unlock();
+    const context = MockAudioContext.instances[0];
+    context.sources[0].onended?.();
+    await vi.waitFor(() => expect(music.error()).toContain('HTTP 404'));
+    expect(context.sources).toHaveLength(1);
+    fail = false;
+    await music.unlock();
+    expect(fetch).toHaveBeenLastCalledWith('./sounds/background_2.mp3');
+    expect(context.sources).toHaveLength(2);
+    expect(music.error()).toBe('');
+    music.ngOnDestroy();
   });
 
   it('does not start if muted while the recording is loading', async () => {

@@ -58,7 +58,7 @@
     <div role="alert" class="error">{{ error }} <button (click)="error = ''" aria-label="Dismiss error">×</button></div>
   }
   @if (soundNotice) { <p role="status" class="notice">{{ soundNotice }}</p> }
-  @if (musicNotice) { <p role="status" class="notice">{{ musicNotice }}</p> }
+  @if (musicNotice || music.error()) { <p role="status" class="notice">{{ musicNotice || music.error() }}</p> }
   @if (!ready) { <p role="status" class="notice">Loading game and chat history…</p> }
   @if (network.pending) { <p role="status" class="notice">Waiting for chat confirmation…</p> }
   <dialog #settingsDialog aria-labelledby="settings-title">
