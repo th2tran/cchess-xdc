@@ -1,4 +1,5 @@
-import { Injectable, signal, type OnDestroy } from '@angular/core';
+import { Injectable, inject, signal, type OnDestroy } from '@angular/core';
+import { DiagnosticsService } from './diagnostics.service';
 
 const NOTES = [
   293.66, 369.99, 440, 369.99, 329.63, 293.66, 246.94, 0,
@@ -41,6 +42,7 @@ function createMusic(context: AudioContext): AudioBuffer {
 @Injectable({ providedIn: 'root' })
 export class MusicService implements OnDestroy {
   readonly enabled = signal(true);
+  private readonly diagnostics = inject(DiagnosticsService);
   private context?: AudioContext;
   private output?: GainNode;
   private buffer?: AudioBuffer;
@@ -54,12 +56,14 @@ export class MusicService implements OnDestroy {
       throw new Error('Invalid saved music preference.');
     }
     this.enabled.set(preference !== 'off');
+    this.diagnostics.log('info', `Music ${this.enabled() ? 'enabled' : 'muted'}.`);
   }
 
   toggle(): void {
     const enabled = !this.enabled();
     localStorage.setItem('xiangqi-music', enabled ? 'on' : 'off');
     this.enabled.set(enabled);
+    this.diagnostics.log('info', `Music ${enabled ? 'enabled' : 'muted'}.`);
     if (!enabled) this.stop();
   }
 
@@ -70,7 +74,10 @@ export class MusicService implements OnDestroy {
 
   private async start(): Promise<void> {
     if (typeof AudioContext === 'undefined') throw new Error('This browser does not support Web Audio.');
-    this.context ??= new AudioContext();
+    if (!this.context) {
+      this.context = new AudioContext();
+      this.diagnostics.log('info', `Music audio context created: state=${this.context.state}, sampleRate=${this.context.sampleRate}.`);
+    }
     const context = this.context;
     if (!this.output) {
       const output = context.createGain();
@@ -78,7 +85,11 @@ export class MusicService implements OnDestroy {
       output.connect(context.destination);
       this.output = output;
     }
-    if (context.state === 'suspended') await context.resume();
+    if (context.state === 'suspended') {
+      this.diagnostics.log('verbose', 'Music audio resume requested; playback may require an interaction.');
+      await context.resume();
+      this.diagnostics.log('info', `Music audio resume completed: state=${context.state}.`);
+    }
     if (!this.enabled() || this.destroyed) return;
     if (context.state !== 'running') throw new Error('The audio context could not be started.');
     if (this.source) return;
@@ -89,6 +100,7 @@ export class MusicService implements OnDestroy {
     source.connect(this.output);
     source.start();
     this.source = source;
+    this.diagnostics.log('info', `Music loop started: state=${context.state}.`);
   }
 
   private stop(): void {
@@ -96,6 +108,7 @@ export class MusicService implements OnDestroy {
     this.source.stop();
     this.source.disconnect();
     this.source = undefined;
+    this.diagnostics.log('info', 'Music loop stopped.');
   }
 
   ngOnDestroy(): void {

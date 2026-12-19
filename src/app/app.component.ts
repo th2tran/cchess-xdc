@@ -4,6 +4,7 @@ import { Game, opposite, square, type Level, type Side } from './core/game';
 import { Network, type Event, type Match, type Mode, type Room } from './core/network';
 import { SoundService } from './core/sound.service';
 import { MusicService } from './core/music.service';
+import { DiagnosticsService, type LogLevel } from './core/diagnostics.service';
 import { ComputerSetupComponent } from './components/computer-setup/computer-setup.component';
 import { NetworkLobbyComponent } from './components/network-lobby/network-lobby.component';
 import { GameScreenComponent } from './components/game-screen/game-screen.component';
@@ -19,6 +20,7 @@ import { version } from '../../package.json';
 export class AppComponent implements OnInit, OnDestroy {
   readonly sound = inject(SoundService);
   readonly music = inject(MusicService);
+  readonly diagnostics = inject(DiagnosticsService);
   soundNotice = '';
   musicNotice = '';
   @ViewChild('lobbyDialog') private lobbyDialog?: ElementRef<HTMLDialogElement>;
@@ -45,7 +47,10 @@ export class AppComponent implements OnInit, OnDestroy {
   private pendingTutorialResignation?: { id: string; roomId: string; matchId: string };
   private worker?: Worker;
   private requestId = 0;
-  readonly network = new Network(event => this.networkChanged(event), message => { this.error = message; this.render(); });
+  readonly network = new Network(event => this.networkChanged(event), message => {
+    this.diagnostics.log('warning', `Network: ${message}`);
+    this.error = message; this.render();
+  });
 
   get room(): Room | undefined { return this.network.rooms.find(r => r.id === this.roomId); }
   get match(): Match | undefined { return this.room?.matches.find(m => m.id === this.matchId); }
@@ -62,6 +67,7 @@ export class AppComponent implements OnInit, OnDestroy {
   get blackName(): string { return this.mode === 'computer' ? this.human === 'black' ? 'You' : 'Wukong' : this.match?.black.name ?? ''; }
   private render(): void { this.changeDetector.markForCheck(); }
   private networkChanged(event?: Event): void {
+    if (event) this.diagnostics.log('verbose', `Network event received: type=${event.type}.`);
     const match = this.match;
     const waiting = this.pendingTutorialResignation;
     if (waiting && event?.id === waiting.id) {
@@ -83,6 +89,7 @@ export class AppComponent implements OnInit, OnDestroy {
   }
   private reportSound(error: unknown): void {
     this.soundNotice = `Sound unavailable: ${error instanceof Error ? error.message : String(error)}`;
+    this.diagnostics.log('error', this.soundNotice);
     this.render();
   }
   private unlockSound(): void {
@@ -96,6 +103,7 @@ export class AppComponent implements OnInit, OnDestroy {
     }).catch(error => {
       if (this.music.enabled()) {
         this.musicNotice = `Music unavailable: ${error instanceof Error ? error.message : String(error)}`;
+        this.diagnostics.log('error', this.musicNotice);
         this.render();
       }
     });
@@ -112,8 +120,13 @@ export class AppComponent implements OnInit, OnDestroy {
     this.attempt(() => { this.music.toggle(); this.musicNotice = ''; });
     if (this.music.enabled()) this.unlockMusic();
   }
+  setLogLevel(level: LogLevel, input: HTMLInputElement): void {
+    this.attempt(() => this.diagnostics.setEnabled(level, input.checked));
+    input.checked = this.diagnostics.enabled().includes(level);
+  }
   private playSoloMove(move: string): void {
     if (!this.local.play(move)) throw new Error('Cannot play this move.');
+    this.diagnostics.log('verbose', `Computer game move played: capture=${this.local.lastMoveCaptured}.`);
     this.hint = '';
     this.playSound(this.local.lastMoveCaptured);
     this.persist();
@@ -123,7 +136,10 @@ export class AppComponent implements OnInit, OnDestroy {
   }
   private attempt(action: () => void): void {
     try { this.error = ''; action(); }
-    catch (e) { this.error = e instanceof Error ? e.message : String(e); }
+    catch (e) {
+      this.error = e instanceof Error ? e.message : String(e);
+      this.diagnostics.log('error', `Action failed: ${this.error}`);
+    }
     this.render();
   }
   private stopEngine(): void {
@@ -141,6 +157,7 @@ export class AppComponent implements OnInit, OnDestroy {
   }
   private search(purpose: 'move' | 'hint'): void {
     this.attempt(() => {
+      this.diagnostics.log('info', `Engine search started: purpose=${purpose}, level=${purpose === 'hint' ? 'advanced' : this.level}.`);
       this.busy = true;
       this.hint = '';
       this.hintThinking = purpose === 'hint';
@@ -148,6 +165,7 @@ export class AppComponent implements OnInit, OnDestroy {
       this.worker = new Worker(new URL('./core/engine.worker', import.meta.url), { type: 'module' });
       this.worker.onmessage = ({ data }: MessageEvent<{ id: number; move?: string; error?: string }>) => {
         if (data.id !== this.requestId) return;
+        this.diagnostics.log('info', `Engine search completed: purpose=${purpose}, error=${!!data.error}.`);
         this.stopEngine();
         this.attempt(() => {
           if (data.error) throw new Error(`Engine error: ${data.error}`);
@@ -162,6 +180,7 @@ export class AppComponent implements OnInit, OnDestroy {
       };
       this.worker.onerror = event => {
         if (id !== this.requestId) return;
+        this.diagnostics.log('error', `Engine worker failed: ${event.message || 'worker could not load'}`);
         this.stopEngine(); this.error = `Engine failed: ${event.message || 'worker could not load'}`; this.render();
       };
       this.worker.postMessage({ id, moves: this.local.moves, level: purpose === 'hint' ? 'advanced' : this.level, purpose });
@@ -169,6 +188,7 @@ export class AppComponent implements OnInit, OnDestroy {
     if (this.error) this.stopEngine();
   }
   selectMode(mode: Mode): void {
+    this.diagnostics.log('info', `Game mode selected: ${mode}.`);
     this.unlockSound();
     this.tutorialOpen = false; this.pendingTutorialResignation = undefined;
     this.stopEngine(); this.mode = mode; this.selected = ''; this.roomId = ''; this.matchId = '';
@@ -186,6 +206,7 @@ export class AppComponent implements OnInit, OnDestroy {
   }
   newGame(): void {
     this.attempt(() => {
+      this.diagnostics.log('info', 'New computer game started.');
       this.stopEngine(); this.local = new Game(); this.selected = ''; this.flipped = this.human === 'black'; this.persist();
     });
     this.think();
@@ -296,11 +317,18 @@ export class AppComponent implements OnInit, OnDestroy {
   }
 
   async ngOnInit(): Promise<void> {
+    try { this.diagnostics.initialize(); }
+    catch (error) {
+      this.error = `Diagnostic settings unavailable: ${error instanceof Error ? error.message : String(error)}`;
+      this.diagnostics.log('error', this.error);
+    }
+    this.diagnostics.log('info', `App started: version=${version}, host=${this.network.demo ? 'browser' : 'webxdc'}.`);
     try { this.sound.initialize(); }
     catch (error) { this.reportSound(error); }
     try { this.music.initialize(); this.unlockMusic(); }
     catch (error) {
       this.musicNotice = `Music unavailable: ${error instanceof Error ? error.message : String(error)}`;
+      this.diagnostics.log('error', this.musicNotice);
       this.render();
     }
     try {
@@ -318,9 +346,19 @@ export class AppComponent implements OnInit, OnDestroy {
         if (s.result && !this.local.result) this.local.result = s.result;
         this.flipped = this.human === 'black';
       }
-    } catch (e) { this.error = `Could not restore your game: ${e instanceof Error ? e.message : String(e)}. Use New game to reset it.`; }
-    try { await this.network.init(); }
-    catch (e) { this.error = `Network unavailable: ${e instanceof Error ? e.message : String(e)}`; }
+    } catch (e) {
+      this.error = `Could not restore your game: ${e instanceof Error ? e.message : String(e)}. Use New game to reset it.`;
+      this.diagnostics.log('error', this.error);
+    }
+    try {
+      await this.network.init();
+      this.diagnostics.log('info', 'Network initialized.');
+    }
+    catch (e) {
+      this.error = `Network unavailable: ${e instanceof Error ? e.message : String(e)}`;
+      this.diagnostics.log('error', this.error);
+    }
+    this.diagnostics.log('info', 'App initialization complete.');
     this.ready = true; this.render();
     if (!this.error) this.think();
   }

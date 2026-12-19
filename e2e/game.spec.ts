@@ -33,6 +33,26 @@ async function monitorMusic(page: Page) {
   });
 }
 
+test('diagnostic levels persist independently while log entries do not', async ({ page }) => {
+  await open(page);
+  await page.getByRole('button', { name: 'Game settings' }).click();
+  await page.getByText('Diagnostic log', { exact: true }).click();
+  const log = page.getByLabel('Diagnostic entries');
+  await expect(log).toHaveValue(/App started: version=/);
+  await expect(log).toHaveValue(/Music audio context created:/);
+  await page.getByLabel('info', { exact: true }).uncheck();
+  await expect(log).not.toHaveValue(/App started: version=/);
+  await page.getByRole('button', { name: 'Clear log' }).click();
+  await expect(log).toHaveValue('');
+  await page.getByRole('button', { name: 'Close game settings' }).click();
+  await page.reload();
+  await page.getByRole('button', { name: 'Game settings' }).click();
+  await page.getByText('Diagnostic log', { exact: true }).click();
+  await expect(page.getByLabel('info', { exact: true })).not.toBeChecked();
+  await expect(page.getByLabel('verbose', { exact: true })).toBeChecked();
+  await expect(log).not.toHaveValue(/App started: version=/);
+});
+
 test('starts music on launch when autoplay is allowed and respects a saved mute preference', async ({ baseURL }) => {
   const browser = await chromium.launch({
     executablePath: process.env.CHROME_PATH || '/usr/bin/google-chrome',

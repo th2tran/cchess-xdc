@@ -125,6 +125,13 @@ app opens, if autoplay is allowed. Otherwise it starts on the first interaction.
 saves the preference on this device. The music needs no audio downloads or
 network connection.
 
+**Game settings → Diagnostic log** records app, game, network, and audio
+events to help troubleshoot problems. Each logging level can be enabled or
+disabled independently and the selections are saved on this device. Entries
+at disabled levels are not recorded; existing entries at those levels are
+hidden until re-enabled. Entries stay in memory only, can be selected or
+cleared, and disappear when the app closes. Review the log before sharing it.
+
 Browser tests use Google Chrome at `/usr/bin/google-chrome` by default; set
 `CHROME_PATH` to another Chromium executable. They serve the production build
 using Python 3, so run `npm run build` first.

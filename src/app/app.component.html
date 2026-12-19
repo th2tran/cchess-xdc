@@ -40,6 +40,23 @@
         Music {{ music.enabled() ? 'on' : 'off' }}
       </button>
     </div>
+    <details class="diagnostics">
+      <summary>Diagnostic log</summary>
+      <p>Logs stay in memory until the app closes. Review them before sharing.</p>
+      <fieldset>
+        <legend>Logging levels</legend>
+        @for (level of diagnostics.levels; track level) {
+          <label><input #levelInput type="checkbox" [checked]="diagnostics.enabled().includes(level)"
+            (change)="setLogLevel(level, levelInput)"> {{ level }}</label>
+        }
+      </fieldset>
+      <label for="diagnostic-output">Diagnostic entries</label>
+      <textarea #logOutput id="diagnostic-output" readonly [value]="diagnostics.text()" rows="9"></textarea>
+      <div class="actions">
+        <button (click)="logOutput.select()">Select log</button>
+        <button (click)="diagnostics.clear()">Clear log</button>
+      </div>
+    </details>
   </dialog>
   <dialog #lobbyDialog aria-labelledby="lobby-title">
     <div class="dialog-heading"><h2 id="lobby-title">Rooms &amp; matches</h2><button (click)="lobbyDialog.close()" aria-label="Close rooms and matches">×</button></div>

@@ -39,6 +39,11 @@ dialog .network-layout{margin:16px 0 0;grid-template-columns:1fr}
 dialog .panel{padding:16px}
 dialog .moves{max-height:35dvh}
 .dialog-actions{margin-top:16px}
+.diagnostics fieldset{display:flex;flex-wrap:wrap;gap:12px;border:1px solid #4b6053;border-radius:8px;margin:12px 0}
+.diagnostics fieldset label{display:flex;flex-direction:row;align-items:center;text-transform:capitalize;letter-spacing:0;font-size:12px}
+.diagnostics input{padding:0}
+.diagnostics textarea{width:100%;margin:8px 0;background:#142722;color:#eae8dd;border:1px solid #4b6053;border-radius:7px;padding:8px;resize:vertical;font:12px/1.5 monospace}
+.diagnostics textarea:focus-visible{outline:3px solid #ecbc75;outline-offset:3px}
 .network-layout{margin:16px 0;gap:16px}
 
 @media(max-width:800px){
