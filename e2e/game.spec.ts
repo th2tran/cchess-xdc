@@ -21,6 +21,13 @@ async function open(page: Page) {
   await expect(page.getByRole('button', { name: 'Versus computer', exact: true })).toBeVisible();
   await expect(page.getByText('Loading game and chat history…')).toHaveCount(0);
 }
+async function useRedSide(page: Page) {
+  await page.addInitScript(() => {
+    if (!localStorage.getItem('xiangqi-solo')) {
+      localStorage.setItem('xiangqi-solo', JSON.stringify({ moves: [], result: null, human: 'red', level: 'beginner' }));
+    }
+  });
+}
 async function mode(page: Page, tournament = false) {
   await page.getByRole('button', { name: tournament ? 'Network tournament' : 'Network 1-on-1', exact: true }).click();
 }
@@ -84,6 +91,7 @@ async function mockTutorialNetwork(page: Page, spectator = false) {
 }
 
 test('opening the tutorial asks before ending a computer game', async ({ page }) => {
+  await useRedSide(page);
   await open(page);
   await move(page, 'a3', 'a4');
   await expect(page.locator('.moves li')).toHaveCount(2, { timeout: 10000 });
@@ -134,6 +142,7 @@ test('a rejected network resignation does not open the tutorial', async ({ page 
 
 test('opening the tutorial as a spectator does not resign the match', async ({ page }) => {
   await mockTutorialNetwork(page, true);
+  await expect(page.locator('.player-bar').last()).toContainText('BLACK');
   await page.evaluate(() => { window.confirm = () => { throw new Error('Unexpected confirmation'); }; });
   await page.getByRole('button', { name: 'How to play', exact: true }).click();
   await expect(page.locator('app-tutorial')).toBeVisible();
@@ -159,7 +168,7 @@ test('tutorial board aligns pieces and river with the game board at desktop and 
       return {
         pieces: ['a9', 'e9', 'e5', 'e4', 'e0', 'i0'].map(coord => ({
           actual: center(coord),
-          expected: point(40 + 'abcdefghi'.indexOf(coord[0]) * 50, 40 + (9 - Number(coord[1])) * 50),
+          expected: point(40 + (8 - 'abcdefghi'.indexOf(coord[0])) * 50, 40 + Number(coord[1]) * 50),
         })),
         paths: Array.from(svg.querySelectorAll('path'), path => path.getAttribute('d')),
         labels: Array.from(svg.querySelectorAll('.river-label'), text => ({ text: text.textContent, y: text.getAttribute('y') })),
@@ -253,10 +262,34 @@ test('tutorial piece glyphs fit inside their discs on desktop and mobile', async
   }
 });
 
+test('new computer games put Black at the bottom and let Red move first', async ({ page }) => {
+  await open(page);
+  await expect(page.locator('.moves li:not(.empty)')).toHaveCount(1, { timeout: 10000 });
+  await expect(page.locator('.moves li').first()).toContainText('Red');
+  await expect(page.locator('.player-bar').last()).toContainText('BLACK');
+  await expect(page.locator('.game-panel h2[aria-live]')).toContainText('Black to move');
+  const positions = await page.evaluate(() => {
+    const red = document.querySelector('[data-square="e0"]')!.getBoundingClientRect();
+    const black = document.querySelector('[data-square="e9"]')!.getBoundingClientRect();
+    return { red: red.y, black: black.y };
+  });
+  expect(positions.black).toBeGreaterThan(positions.red);
+
+  await page.getByRole('button', { name: 'Game settings' }).click();
+  await expect(page.getByLabel('Your side')).toHaveValue('black');
+  page.once('dialog', dialog => dialog.accept());
+  await page.getByLabel('Your side').selectOption('red');
+  await page.getByRole('button', { name: 'Close game settings' }).click();
+  await expect(page.locator('.player-bar').last()).toContainText('RED');
+  await expect(page.locator('.game-panel h2[aria-live]')).toContainText('Red to move');
+  await expect(page.locator('.moves li:not(.empty)')).toHaveCount(0);
+});
+
 test('computer play uses the worker, restores history, and remains usable on mobile', async ({ page }) => {
   const errors: string[] = [];
   page.on('pageerror', error => errors.push(error.message));
   await page.setViewportSize({ width: 390, height: 844 });
+  await useRedSide(page);
   await open(page);
   const { version } = JSON.parse(readFileSync('package.json', 'utf8'));
   await expect(page).toHaveTitle('Chinese Chess');
@@ -398,6 +431,7 @@ test('two browser tabs can play a duel and restore it', async ({ context, page }
 });
 
 test('move sounds distinguish captures, stay silent for hints, and remember mute', async ({ page }) => {
+  await useRedSide(page);
   await monitorSounds(page);
   await open(page);
   expect(await soundStarts(page)).toBe(0);
@@ -437,6 +471,7 @@ test('move sounds distinguish captures, stay silent for hints, and remember mute
 });
 
 test('computer hints highlight a legal move without playing it and reset with the game', async ({ page }) => {
+  await useRedSide(page);
   await open(page);
   const originalPieces = await page.locator('.cell.piece').evaluateAll(elements => elements.map(element => ({
     square: element.getAttribute('data-square'), glyph: element.textContent,

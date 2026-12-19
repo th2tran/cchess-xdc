@@ -7,7 +7,7 @@ with standings and spectator boards.
 ## How To Play
 
 ### Board layout
-![Game board](screenshots/game-board-starting-position.png)
+![Game board with Red at the bottom](screenshots/game-board-starting-position.png)
 
 Xiangqi is played on a 9-file by 10-rank board. The horizontal **river** in the
 middle separates the two sides, and each 3-by-3 palace is marked with diagonal
@@ -20,7 +20,8 @@ so either side faces the bottom.
 ### Game modes and controls
 
 - **Versus computer**: choose Beginner, Intermediate, or Advanced in **Game
-  settings**, and choose whether you play Red or Black.
+  settings**, and choose whether you play Red or Black. By default you play
+  Black at the bottom, and the computer plays Red's first move.
 - **Network 1-on-1**: create or join a room, then have the host start it.
 - **Network tournament**: create a round-robin room for 2–8 players. The lobby
   lists standings and individual matches.

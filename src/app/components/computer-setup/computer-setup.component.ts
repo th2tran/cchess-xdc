@@ -4,7 +4,7 @@ import { levels, type Level, type Side } from '../../core/game';
 @Component({ selector: 'app-computer-setup', standalone: true, templateUrl: './computer-setup.component.html' })
 export class ComputerSetupComponent {
   readonly level = input<Level>('beginner');
-  readonly side = input<Side>('red');
+  readonly side = input<Side>('black');
   readonly levelChanged = output<Level>();
   readonly sideChanged = output<Side>();
   readonly difficulties = Object.keys(levels) as Level[];

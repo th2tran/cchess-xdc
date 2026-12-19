@@ -27,12 +27,12 @@ export class AppComponent implements OnInit, OnDestroy {
   ];
   mode: Mode = 'computer';
   level: Level = 'beginner';
-  human: Side = 'red';
+  human: Side = 'black';
   local = new Game();
   selected = '';
   roomId = '';
   matchId = '';
-  flipped = false;
+  flipped = true;
   busy = false;
   hint = '';
   hintThinking = false;
@@ -212,7 +212,7 @@ export class AppComponent implements OnInit, OnDestroy {
     this.unlockSound();
     this.pendingTutorialResignation = undefined;
     this.lobbyDialog?.nativeElement.close();
-    this.matchId = id; this.selected = ''; this.flipped = this.mySide === 'black';
+    this.matchId = id; this.selected = ''; this.flipped = this.mySide !== 'red';
   }
   createRoom(title: string): void {
     this.attempt(() => {
