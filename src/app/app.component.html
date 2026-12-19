@@ -6,11 +6,9 @@
     } @else {
       <button (click)="openTutorial()">How to play</button>
     }
-    @if (!tutorialOpen) {
-      <button (click)="settingsDialog.showModal()">Game settings</button>
-      @if (mode !== 'computer' && game) {
-        <button (click)="lobbyDialog.showModal()">Rooms &amp; matches</button>
-      }
+    <button (click)="settingsDialog.showModal()">Game settings</button>
+    @if (!tutorialOpen && mode !== 'computer' && game) {
+      <button (click)="lobbyDialog.showModal()">Rooms &amp; matches</button>
     }
   </div>
 </header>
@@ -24,17 +22,22 @@
     <div role="alert" class="error">{{ error }} <button (click)="error = ''" aria-label="Dismiss error">×</button></div>
   }
   @if (soundNotice) { <p role="status" class="notice">{{ soundNotice }}</p> }
+  @if (musicNotice) { <p role="status" class="notice">{{ musicNotice }}</p> }
   @if (!ready) { <p role="status" class="notice">Loading game and chat history…</p> }
   @if (network.pending) { <p role="status" class="notice">Waiting for chat confirmation…</p> }
   <dialog #settingsDialog aria-labelledby="settings-title">
     <div class="dialog-heading"><h2 id="settings-title">Game settings</h2><button (click)="settingsDialog.close()" aria-label="Close game settings">×</button></div>
-    @if (mode === 'computer') {
+    @if (mode === 'computer' && !tutorialOpen) {
       <app-computer-setup [level]="level" [side]="human" (levelChanged)="setLevel($event)" (sideChanged)="setSide($event)" />
     }
-    <div class="dialog-actions">
+    <div class="actions dialog-actions">
       <button (click)="toggleSound()" [attr.aria-pressed]="sound.enabled()"
         [attr.aria-label]="sound.enabled() ? 'Mute move sounds' : 'Enable move sounds'">
         Sound {{ sound.enabled() ? 'on' : 'off' }}
+      </button>
+      <button (click)="toggleMusic()" [attr.aria-pressed]="music.enabled()"
+        [attr.aria-label]="music.enabled() ? 'Mute background music' : 'Enable background music'">
+        Music {{ music.enabled() ? 'on' : 'off' }}
       </button>
     </div>
   </dialog>

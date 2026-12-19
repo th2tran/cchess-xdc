@@ -1,8 +1,9 @@
 import { NgTemplateOutlet } from '@angular/common';
-import { ChangeDetectionStrategy, ChangeDetectorRef, Component, ElementRef, inject, ViewChild, type OnDestroy, type OnInit } from '@angular/core';
+import { ChangeDetectionStrategy, ChangeDetectorRef, Component, ElementRef, HostListener, inject, ViewChild, type OnDestroy, type OnInit } from '@angular/core';
 import { Game, opposite, square, type Level, type Side } from './core/game';
 import { Network, type Event, type Match, type Mode, type Room } from './core/network';
 import { SoundService } from './core/sound.service';
+import { MusicService } from './core/music.service';
 import { ComputerSetupComponent } from './components/computer-setup/computer-setup.component';
 import { NetworkLobbyComponent } from './components/network-lobby/network-lobby.component';
 import { GameScreenComponent } from './components/game-screen/game-screen.component';
@@ -17,7 +18,9 @@ import { version } from '../../package.json';
 })
 export class AppComponent implements OnInit, OnDestroy {
   readonly sound = inject(SoundService);
+  readonly music = inject(MusicService);
   soundNotice = '';
+  musicNotice = '';
   @ViewChild('lobbyDialog') private lobbyDialog?: ElementRef<HTMLDialogElement>;
   readonly version = version;
   private readonly changeDetector = inject(ChangeDetectorRef);
@@ -85,6 +88,18 @@ export class AppComponent implements OnInit, OnDestroy {
   private unlockSound(): void {
     void this.sound.unlock().catch(error => this.reportSound(error));
   }
+  @HostListener('document:pointerdown')
+  @HostListener('document:keydown')
+  unlockMusic(): void {
+    void this.music.unlock().then(() => {
+      if (this.music.enabled() && this.musicNotice) { this.musicNotice = ''; this.render(); }
+    }).catch(error => {
+      if (this.music.enabled()) {
+        this.musicNotice = `Music unavailable: ${error instanceof Error ? error.message : String(error)}`;
+        this.render();
+      }
+    });
+  }
   private playSound(capture: boolean): void {
     try { this.sound.play(capture); }
     catch (error) { this.reportSound(error); }
@@ -92,6 +107,10 @@ export class AppComponent implements OnInit, OnDestroy {
   toggleSound(): void {
     this.attempt(() => { this.sound.toggle(); this.soundNotice = ''; });
     if (this.sound.enabled()) this.unlockSound();
+  }
+  toggleMusic(): void {
+    this.attempt(() => { this.music.toggle(); this.musicNotice = ''; });
+    if (this.music.enabled()) this.unlockMusic();
   }
   private playSoloMove(move: string): void {
     if (!this.local.play(move)) throw new Error('Cannot play this move.');
@@ -279,6 +298,11 @@ export class AppComponent implements OnInit, OnDestroy {
   async ngOnInit(): Promise<void> {
     try { this.sound.initialize(); }
     catch (error) { this.reportSound(error); }
+    try { this.music.initialize(); this.unlockMusic(); }
+    catch (error) {
+      this.musicNotice = `Music unavailable: ${error instanceof Error ? error.message : String(error)}`;
+      this.render();
+    }
     try {
       const saved: unknown = JSON.parse(localStorage.getItem('xiangqi-solo') ?? 'null');
       if (saved !== null) {

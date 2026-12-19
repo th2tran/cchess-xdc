@@ -1,7 +1,7 @@
-import { test, expect, type Page } from '@playwright/test';
+import { chromium, test, expect, type Page } from '@playwright/test';
 import { readFileSync } from 'node:fs';
 
-declare global { interface Window { moveSoundStarts: number } }
+declare global { interface Window { moveSoundStarts: number; musicStarts: number; musicStops: number } }
 async function monitorSounds(page: Page) {
   await page.addInitScript(() => {
     window.moveSoundStarts = 0;
@@ -15,6 +15,74 @@ async function monitorSounds(page: Page) {
   });
 }
 const soundStarts = (page: Page) => page.evaluate(() => window.moveSoundStarts);
+
+async function monitorMusic(page: Page) {
+  await page.addInitScript(() => {
+    window.musicStarts = 0;
+    window.musicStops = 0;
+    const start = AudioBufferSourceNode.prototype.start;
+    const stop = AudioBufferSourceNode.prototype.stop;
+    AudioBufferSourceNode.prototype.start = function (when, offset, duration) {
+      if (this.loop) window.musicStarts++;
+      return start.call(this, when, offset, duration);
+    };
+    AudioBufferSourceNode.prototype.stop = function (when) {
+      if (this.loop) window.musicStops++;
+      return stop.call(this, when);
+    };
+  });
+}
+
+test('starts music on launch when autoplay is allowed and respects a saved mute preference', async ({ baseURL }) => {
+  const browser = await chromium.launch({
+    executablePath: process.env.CHROME_PATH || '/usr/bin/google-chrome',
+    args: ['--autoplay-policy=no-user-gesture-required'],
+  });
+  try {
+    const page = await browser.newPage({ baseURL });
+    await monitorMusic(page);
+    await open(page);
+    await expect.poll(() => page.evaluate(() => window.musicStarts)).toBe(1);
+    await page.getByRole('button', { name: 'Game settings' }).click();
+    await page.getByRole('button', { name: 'Mute background music' }).click();
+    await page.reload();
+    await expect(page.getByRole('button', { name: 'Versus computer', exact: true })).toBeVisible();
+    expect(await page.evaluate(() => window.musicStarts)).toBe(0);
+  } finally {
+    await browser.close();
+  }
+});
+
+test('background music loops across screens and has an independent saved mute control', async ({ page }) => {
+  await monitorMusic(page);
+  await open(page);
+  expect(await page.evaluate(() => window.musicStarts)).toBe(0);
+  await page.getByRole('button', { name: 'Game settings' }).click();
+  await expect.poll(() => page.evaluate(() => window.musicStarts)).toBe(1);
+  await page.getByRole('button', { name: 'Mute move sounds' }).click();
+  await expect(page.getByRole('button', { name: 'Enable move sounds' })).toBeVisible();
+  await page.getByRole('button', { name: 'Close game settings' }).click();
+  await mode(page);
+  await page.getByRole('button', { name: 'How to play', exact: true }).click();
+  await expect(page.locator('app-tutorial')).toBeVisible();
+  expect(await page.evaluate(() => window.musicStarts)).toBe(1);
+
+  await page.getByRole('button', { name: 'Game settings' }).click();
+  await page.getByRole('button', { name: 'Mute background music' }).click();
+  expect(await page.evaluate(() => window.musicStops)).toBe(1);
+  await page.getByRole('button', { name: 'Enable background music' }).click();
+  await expect.poll(() => page.evaluate(() => window.musicStarts)).toBe(2);
+  await expect(page.getByRole('button', { name: 'Enable move sounds' })).toBeVisible();
+  await page.getByRole('button', { name: 'Mute background music' }).click();
+  await page.getByRole('button', { name: 'Close game settings' }).click();
+  await page.reload();
+  await page.getByRole('button', { name: 'Game settings' }).click();
+  await expect(page.getByRole('button', { name: 'Enable background music' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Enable move sounds' })).toBeVisible();
+  expect(await page.evaluate(() => window.musicStarts)).toBe(0);
+  await page.getByRole('button', { name: 'Enable background music' }).click();
+  await expect.poll(() => page.evaluate(() => window.musicStarts)).toBe(1);
+});
 
 async function open(page: Page) {
   await page.goto('/');

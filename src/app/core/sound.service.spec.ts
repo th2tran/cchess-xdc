@@ -54,6 +54,7 @@ describe('SoundService', () => {
     await sound.unlock();
     const context = MockAudioContext.instances[0];
     expect(context.resume).toHaveBeenCalledOnce();
+    expect(context.gains[0].gain.setValueAtTime).toHaveBeenLastCalledWith(0.5, context.currentTime);
     sound.play(false);
     expect(context.oscillators).toHaveLength(1);
     sound.play(true);
@@ -77,6 +78,7 @@ describe('SoundService', () => {
     expect(context.oscillators).toHaveLength(0);
     sound.toggle();
     await sound.unlock();
+    expect(context.gains[0].gain.setValueAtTime).toHaveBeenLastCalledWith(0.5, context.currentTime);
     expect(context.oscillators).toHaveLength(0);
     sound.play(false);
     expect(context.oscillators).toHaveLength(1);

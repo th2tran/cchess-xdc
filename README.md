@@ -119,6 +119,12 @@ match play sounds. No external audio files or network requests are needed.
 Game settings is available in every mode; opponent difficulty and side choices
 are shown only when playing against the computer.
 
+An original, locally synthesized pentatonic instrumental loop starts when the
+app opens, if autoplay is allowed. Otherwise it starts on the first interaction.
+**Game settings → Music on/off** controls it independently of move sounds and
+saves the preference on this device. The music needs no audio downloads or
+network connection.
+
 Browser tests use Google Chrome at `/usr/bin/google-chrome` by default; set
 `CHROME_PATH` to another Chromium executable. They serve the production build
 using Python 3, so run `npm run build` first.

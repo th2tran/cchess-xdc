@@ -1,5 +1,7 @@
 import { Injectable, signal, type OnDestroy } from '@angular/core';
 
+const MOVE_SOUND_GAIN = 0.5;
+
 @Injectable({ providedIn: 'root' })
 export class SoundService implements OnDestroy {
   readonly enabled = signal(true);
@@ -15,7 +17,7 @@ export class SoundService implements OnDestroy {
     const enabled = !this.enabled();
     localStorage.setItem('xiangqi-sound', enabled ? 'on' : 'off');
     this.enabled.set(enabled);
-    if (this.context && this.output) this.output.gain.setValueAtTime(enabled ? 0.25 : 0, this.context.currentTime);
+    if (this.context && this.output) this.output.gain.setValueAtTime(enabled ? MOVE_SOUND_GAIN : 0, this.context.currentTime);
   }
   async unlock(): Promise<void> {
     if (!this.enabled()) return;
@@ -23,7 +25,7 @@ export class SoundService implements OnDestroy {
     if (!this.context) {
       this.context = new AudioContext();
       this.output = this.context.createGain();
-      this.output.gain.setValueAtTime(0.25, this.context.currentTime);
+      this.output.gain.setValueAtTime(MOVE_SOUND_GAIN, this.context.currentTime);
       this.output.connect(this.context.destination);
     }
     if (this.context.state === 'suspended') await this.context.resume();
