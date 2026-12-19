@@ -42,6 +42,10 @@
   box-shadow: 0 2px 3px #65452350;
 }
 
+:host(.tutorial-board) .cell app-chess-piece {
+  --piece-glyph-size: 40px;
+}
+
 .board .cell.piece.last:not(.selected) {
   box-shadow: 0 0 0 3px #71966a, 0 2px 3px #65452350;
 }

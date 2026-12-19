@@ -20,6 +20,7 @@
       @if (mode() === 'computer') {
         <button (click)="action.emit('new'); recordDialog.close()">New game</button>
       }
+      <button (click)="action.emit('tutorial'); recordDialog.close()">How to play</button>
     </div>
     <h3>Move record <span>{{ game().moves.length }} plies</span></h3>
     <ol class="moves">

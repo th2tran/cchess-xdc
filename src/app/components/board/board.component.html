@@ -41,7 +41,7 @@
       } @else if (cell.legal) { <span class="dot"></span> }
     </button>
   }
-  @if (game().checkmatedSide) {
+  @if (!position() && game().checkmatedSide) {
     <div class="mate-banner" role="status">
       <strong>Checkmate</strong><span>{{ game().result === 'red' ? 'Red' : 'Black' }} wins</span>
     </div>

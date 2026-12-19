@@ -2,7 +2,7 @@ import { ChangeDetectionStrategy, Component, input, output } from '@angular/core
 import { Game, gameStatus, type Side } from '../../core/game';
 import { type Mode } from '../../core/network';
 
-export type GameAction = 'flip' | 'resign' | 'undo' | 'new' | 'retry' | 'hint';
+export type GameAction = 'flip' | 'resign' | 'undo' | 'new' | 'retry' | 'hint' | 'tutorial';
 @Component({
   selector: 'app-match-panel', standalone: true, templateUrl: './match-panel.component.html',
   changeDetection: ChangeDetectionStrategy.Default,

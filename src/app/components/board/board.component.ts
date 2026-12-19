@@ -1,6 +1,12 @@
 import { ChangeDetectionStrategy, Component, input, output } from '@angular/core';
-import { Game, coordinate, square } from '../../core/game';
+import { Game, coordinate, square, type Side } from '../../core/game';
 import { ChessPieceComponent, pieceGlyphs, pieceNames } from '../chess-piece/chess-piece.component';
+
+export interface BoardPiece {
+  glyph: string;
+  color: Side;
+  name: string;
+}
 
 @Component({
   selector: 'app-board', standalone: true, templateUrl: './board.component.html',
@@ -12,6 +18,9 @@ export class BoardComponent {
   readonly selected = input('');
   readonly flipped = input(false);
   readonly hint = input('');
+  readonly position = input<ReadonlyMap<string, BoardPiece>>();
+  readonly destinations = input<readonly string[]>([]);
+  readonly source = input('');
   readonly squareSelected = output<string>();
   readonly files = Array.from({ length: 9 }, (_, i) => i);
   readonly rows = Array.from({ length: 10 }, (_, i) => i);
@@ -26,6 +35,7 @@ export class BoardComponent {
     }));
 
   get lastMovePaths() {
+    if (this.position()) return [];
     const moves = this.game().moves;
     return ([0, 1] as const).flatMap(parity => {
       let index = moves.length - 1;
@@ -54,20 +64,23 @@ export class BoardComponent {
     return { x: 40 + (this.flipped() ? 8 - file : file) * 50, y: 40 + (this.flipped() ? 9 - rank : rank) * 50 };
   }
   get cells() {
-    const game = this.game(), selected = this.selected(), flipped = this.flipped();
-    const legal = selected ? game.legal.filter(m => m.startsWith(selected)).map(m => m.slice(2)) : [];
+    const game = this.game(), selected = this.selected(), flipped = this.flipped(), position = this.position();
+    const legal = position ? this.destinations() : selected ? game.legal.filter(m => m.startsWith(selected)).map(m => m.slice(2)) : [];
     const last = game.moves.at(-1);
     return Array.from({ length: 90 }, (_, i) => {
       const f = i % 9, r = Math.floor(i / 9);
       const coord = coordinate(flipped ? 8 - f : f, flipped ? 9 - r : r);
-      const piece = game.engine.getPiece(square(flipped ? 8 - f : f, flipped ? 9 - r : r));
-      const color: 'red' | 'black' = piece > 7 ? 'black' : 'red', isLegal = legal.includes(coord);
+      const pieceId = position ? 0 : game.engine.getPiece(square(flipped ? 8 - f : f, flipped ? 9 - r : r));
+      const tutorialPiece = position?.get(coord);
+      const piece = position ? !!tutorialPiece : !!pieceId;
+      const color: Side = tutorialPiece?.color ?? (pieceId > 7 ? 'black' : 'red'), isLegal = legal.includes(coord);
       const hinted = this.hint().length === 4 && (this.hint().slice(0, 2) === coord || this.hint().slice(2) === coord);
-      const checkmated = (piece === 7 && game.checkmatedSide === 'red') || (piece === 14 && game.checkmatedSide === 'black');
-      return { coord, glyph: pieceGlyphs[piece], piece, legal: isLegal, last: !!last?.includes(coord),
-        selected: coord === selected, hinted, checkmated, color, left: (40 + f * 50) / 480 * 100,
+      const checkmated = (pieceId === 7 && game.checkmatedSide === 'red') || (pieceId === 14 && game.checkmatedSide === 'black');
+      const name = tutorialPiece?.name ?? `${color} ${pieceNames[pieceId]}`;
+      return { coord, glyph: tutorialPiece?.glyph ?? pieceGlyphs[pieceId], piece, legal: isLegal, last: !position && !!last?.includes(coord),
+        selected: coord === selected || coord === this.source(), hinted, checkmated, color, left: (40 + f * 50) / 480 * 100,
         top: (40 + r * 50) / 530 * 100,
-        label: `${coord}${piece ? ` ${color} ${pieceNames[piece]}` : ' empty'}${isLegal ? ', legal destination' : ''}${hinted ? ', suggested move' : ''}${checkmated ? ', checkmated' : ''}` };
+        label: `${coord}${piece ? ` ${name}` : ' empty'}${isLegal ? ', legal destination' : ''}${hinted ? ', suggested move' : ''}${checkmated ? ', checkmated' : ''}` };
     });
   }
   fileLabel(f: number): string { return 'abcdefghi'[this.flipped() ? 8 - f : f]; }

@@ -138,7 +138,7 @@ export class Network {
     }
     this.available = true;
   }
-  send(action: Action): void {
+  send(action: Action): string {
     if (!this.available) throw new Error('Networking is unavailable. Reopen the app after checking your chat connection.');
     if (this.pending) throw new Error('Wait for the previous chat update to be confirmed.');
     const wait = this.nextSend - Date.now();
@@ -159,6 +159,7 @@ export class Network {
       this.channel?.postMessage(e);
       this.receive(e);
     }
+    return e.id;
   }
   destroy(): void {
     this.available = false;

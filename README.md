@@ -4,6 +4,78 @@ A responsive Angular 22 / TypeScript Xiangqi game packaged for Webxdc. Includes 
 difficulty levels, chat-based 1-on-1 matches, and 2–8-player round-robin tournaments
 with standings and spectator boards.
 
+## How To Play
+
+### Board layout
+![Game board](screenshots/game-board-starting-position.png)
+
+Xiangqi is played on a 9-file by 10-rank board. The horizontal **river** in the
+middle separates the two sides, and each 3-by-3 palace is marked with diagonal
+lines at the center of its side. Red moves first. Select one of your pieces,
+then select a highlighted destination; the move is sent only when it is valid.
+Captured pieces are shown in the tray beside each player's side of the board.
+The arrow beneath the pieces marks the latest move, and the board can be flipped
+so either side faces the bottom.
+
+### Game modes and controls
+
+- **Versus computer**: choose Beginner, Intermediate, or Advanced in **Game
+  settings**, and choose whether you play Red or Black.
+- **Network 1-on-1**: create or join a room, then have the host start it.
+- **Network tournament**: create a round-robin room for 2–8 players. The lobby
+  lists standings and individual matches.
+
+The header offers **Game settings** and, for network games,
+**Rooms & matches**. In Game settings you can change computer difficulty and
+side or toggle move sounds on/off.
+
+Select **How to play** in the header or match options for a guided tutorial on
+the game board. Opening it during an unfinished game asks for confirmation:
+continuing ends the computer game or resigns your current network match. Network
+resignation must be confirmed by the chat before the tutorial opens. Spectating
+a match does not resign it.
+
+During a match:
+
+- **Move hint** asks Wukong for a suggested move and highlights its source and
+  destination. It does not play the move automatically.
+- **Take back** removes moves played against the computer.
+- **Retry engine** retries a computer move while the engine is unavailable or
+  unsuccessful.
+- **Match options** opens the move record and controls for **Flip board**,
+  **Resign**, and (in computer mode) **New game**.
+
+In the network lobby, **Create match/tournament**, **Join room**, and **Start**
+manage the room; once started, choose a match to play or watch it. Players also
+can switch among available rooms and matches from **Rooms & matches**.
+
+### Pieces and moves
+
+- **General**: moves one square horizontally or vertically, but only inside its
+  palace. Generals cannot face each other along an open file.
+- **Advisor**: moves one square diagonally, but only inside its palace.
+- **Elephant**: moves exactly two squares diagonally. It cannot cross the river,
+  and the middle square must be empty.
+- **Horse**: moves one square horizontally or vertically, then one square
+  diagonally. It cannot jump over the piece blocking the first part of the move.
+- **Chariot**: moves any number of empty squares horizontally or vertically.
+- **Cannon**: moves like a chariot when not capturing. To capture, it jumps
+  across exactly one piece, of either side, and lands on the target piece.
+- **Soldier**: moves one square forward before crossing the river. After
+  crossing, it may also move one square left or right. It cannot move backward.
+
+### Rules and winning
+
+Red moves first, then players alternate. A piece captures by moving onto an
+opponent's square. The objective is to checkmate or stalemate the opposing
+general: if a player has no legal move, that player loses. A position where
+the king is in check must be answered by escape, capture, or blocking.
+
+The default house rules draw on a threefold repetition or after 120 plies
+without a capture or pawn (soldier) move. Perpetual check is lost when the
+required repetition/check pattern is detected. In tournament scoring, a win
+counts as 1 point, a draw as ½, and a loss as 0.
+
 ## Run
 
 Requires Node 22.22+ (or 24.13+ / 26+) and `zip`.

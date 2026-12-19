@@ -1,9 +1,16 @@
 <header>
   <a class="brand" href="#"><span>將</span><div>Chinese Chess<small>THE ART OF XIANGQI</small></div></a>
   <div class="header-actions">
-    <button (click)="settingsDialog.showModal()">Game settings</button>
-    @if (mode !== 'computer' && game) {
-      <button (click)="lobbyDialog.showModal()">Rooms &amp; matches</button>
+    @if (tutorialOpen) {
+      <button (click)="tutorialOpen = false">Exit tutorial</button>
+    } @else {
+      <button (click)="openTutorial()">How to play</button>
+    }
+    @if (!tutorialOpen) {
+      <button (click)="settingsDialog.showModal()">Game settings</button>
+      @if (mode !== 'computer' && game) {
+        <button (click)="lobbyDialog.showModal()">Rooms &amp; matches</button>
+      }
     }
   </div>
 </header>
@@ -37,7 +44,7 @@
       <ng-container *ngTemplateOutlet="lobby" />
     }
   </dialog>
-  @if (mode !== 'computer' && !game) {
+  @if (!tutorialOpen && mode !== 'computer' && !game) {
     <ng-container *ngTemplateOutlet="lobby" />
   }
   <ng-template #lobby>
@@ -48,11 +55,13 @@
         (join)="joinRoom()" (start)="startRoom()" />
     }
   </ng-template>
-  @if (game; as current) {
+  @if (tutorialOpen) {
+    <app-tutorial (close)="tutorialOpen = false" />
+  } @else if (game; as current) {
     <app-game-screen [game]="current" [mode]="mode" [side]="mySide" [redName]="redName" [blackName]="blackName"
       [flipped]="flipped" [selected]="selected" [busy]="busy" [pending]="!!network.pending"
       [hint]="hint" [hintThinking]="hintThinking"
       (squareSelected)="play($event)" (action)="gameAction($event)" />
   }
-  <footer>Chinese Chess v{{ version }} · Wukong Xiangqi by Code Monkey King <span>Thoughtful moves. Worthy opponents.</span></footer>
+  <footer>Chinese Chess v{{ version }} by th2tran · Wukong Xiangqi by Code Monkey King <span>Thoughtful moves. Worthy opponents.</span></footer>
 </main>

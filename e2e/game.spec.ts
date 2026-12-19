@@ -41,6 +41,217 @@ async function move(page: Page, from: string, to: string) {
   await expect(page.locator(`[data-square="${to}"]`)).toHaveClass(/legal/);
   await page.locator(`[data-square="${to}"]`).click();
 }
+async function openTutorial(page: Page) {
+  await page.evaluate(() => { window.confirm = () => true; });
+  await page.getByRole('button', { name: 'How to play', exact: true }).first().click();
+  await expect(page.locator('app-tutorial')).toBeVisible();
+}
+async function mockTutorialNetwork(page: Page, spectator = false) {
+  await page.addInitScript(({ spectator }) => {
+    let listener: ((update: { payload: unknown }) => void) | undefined;
+    let pending: unknown;
+    const alice = { id: 'alice', name: 'Alice' }, bob = { id: 'bob', name: 'Bob' };
+    const history = [
+      { id: 'create', clock: 1, player: alice, type: 'create', room: 'room', title: 'Chat match', kind: 'duel' },
+      { id: 'join', clock: 2, player: bob, type: 'join', room: 'room' },
+      { id: 'start', clock: 3, player: alice, type: 'start', room: 'room' },
+    ];
+    Object.assign(window, { webxdc: {
+      selfAddr: spectator ? 'charlie' : 'alice', selfName: spectator ? 'Charlie' : 'Alice', sendUpdateInterval: 0,
+      setUpdateListener: async (callback: typeof listener) => {
+        listener = callback;
+        history.forEach(payload => callback?.({ payload }));
+      },
+      sendUpdate: ({ payload }: { payload: unknown }) => {
+        pending = payload;
+        localStorage.setItem('tutorial-resignation', JSON.stringify(payload));
+      },
+    } });
+    window.addEventListener('tutorial-ack', () => listener?.({ payload: pending }));
+    window.addEventListener('tutorial-conflict', () => listener?.({ payload: {
+      id: '!competing', clock: 4, player: alice, type: 'move', room: 'room',
+      match: 'room:0:1', parent: 'start', move: 'a3a4',
+    } }));
+  }, { spectator });
+  await open(page);
+  await mode(page);
+  await page.getByRole('button', { name: /Chat match 2 players/ }).click();
+  if (spectator) {
+    await page.getByRole('button').filter({ hasText: 'Watch' }).first().click();
+  } else {
+    await selectMatch(page);
+  }
+}
+
+test('opening the tutorial asks before ending a computer game', async ({ page }) => {
+  await open(page);
+  await move(page, 'a3', 'a4');
+  await expect(page.locator('.moves li')).toHaveCount(2, { timeout: 10000 });
+  const saved = await page.evaluate(() => localStorage.getItem('xiangqi-solo'));
+  page.once('dialog', dialog => dialog.dismiss());
+  await page.getByRole('button', { name: 'How to play', exact: true }).click();
+  await expect(page.locator('app-tutorial')).toHaveCount(0);
+  expect(await page.evaluate(() => localStorage.getItem('xiangqi-solo'))).toBe(saved);
+  await expect(page.locator('.moves li')).toHaveCount(2);
+
+  await page.getByRole('button', { name: /Match options/ }).click();
+  page.once('dialog', dialog => dialog.accept());
+  await page.getByRole('dialog', { name: 'Match options' }).getByRole('button', { name: 'How to play', exact: true }).click();
+  await expect(page.locator('app-tutorial .board')).toBeVisible();
+  expect(await page.evaluate(() => JSON.parse(localStorage.getItem('xiangqi-solo')!).result)).toBe('black');
+  await page.getByRole('button', { name: 'Exit tutorial' }).click();
+  await expect(page.locator('.game-panel h2[aria-live]')).toContainText('Black wins');
+  await expect(page.locator('.moves li')).toHaveCount(2);
+});
+
+test('opening the tutorial resigns an active network match only after confirmation', async ({ page }) => {
+  await mockTutorialNetwork(page);
+  page.once('dialog', dialog => dialog.dismiss());
+  await page.getByRole('button', { name: 'How to play', exact: true }).click();
+  expect(await page.evaluate(() => localStorage.getItem('tutorial-resignation'))).toBeNull();
+  await expect(page.locator('app-tutorial')).toHaveCount(0);
+
+  page.once('dialog', dialog => dialog.accept());
+  await page.getByRole('button', { name: 'How to play', exact: true }).click();
+  expect(await page.evaluate(() => JSON.parse(localStorage.getItem('tutorial-resignation')!).type)).toBe('resign');
+  await expect(page.getByText('Waiting for chat confirmation…')).toBeVisible();
+  await expect(page.locator('app-tutorial')).toHaveCount(0);
+  await page.evaluate(() => window.dispatchEvent(new Event('tutorial-ack')));
+  await expect(page.locator('app-tutorial .board')).toBeVisible();
+  await page.getByRole('button', { name: 'Exit tutorial' }).click();
+  await expect(page.locator('.game-panel h2[aria-live]')).toContainText('Black wins');
+});
+
+test('a rejected network resignation does not open the tutorial', async ({ page }) => {
+  await mockTutorialNetwork(page);
+  page.once('dialog', dialog => dialog.accept());
+  await page.getByRole('button', { name: 'How to play', exact: true }).click();
+  await page.evaluate(() => window.dispatchEvent(new Event('tutorial-conflict')));
+  await page.evaluate(() => window.dispatchEvent(new Event('tutorial-ack')));
+  await expect(page.locator('app-tutorial')).toHaveCount(0);
+  await expect(page.getByRole('alert')).toContainText('resignation was not accepted');
+});
+
+test('opening the tutorial as a spectator does not resign the match', async ({ page }) => {
+  await mockTutorialNetwork(page, true);
+  await page.evaluate(() => { window.confirm = () => { throw new Error('Unexpected confirmation'); }; });
+  await page.getByRole('button', { name: 'How to play', exact: true }).click();
+  await expect(page.locator('app-tutorial')).toBeVisible();
+  expect(await page.evaluate(() => localStorage.getItem('tutorial-resignation'))).toBeNull();
+  await page.getByRole('button', { name: 'Exit tutorial' }).click();
+  await expect(page.getByText('Spectating this match.')).toBeVisible();
+});
+
+test('tutorial board aligns pieces and river with the game board at desktop and mobile sizes', async ({ page }) => {
+  for (const viewport of [{ width: 1100, height: 900 }, { width: 390, height: 844 }]) {
+    await page.setViewportSize(viewport);
+    await open(page);
+    await openTutorial(page);
+    const board = page.locator('app-tutorial .board');
+    const geometry = await board.evaluate(element => {
+      const svg = element.querySelector<SVGSVGElement>('.board-art')!;
+      const matrix = svg.getScreenCTM()!;
+      const center = (coord: string) => {
+        const bounds = element.querySelector<HTMLElement>(`[data-square="${coord}"]`)!.getBoundingClientRect();
+        return { x: bounds.x + bounds.width / 2, y: bounds.y + bounds.height / 2 };
+      };
+      const point = (x: number, y: number) => new DOMPoint(x, y).matrixTransform(matrix);
+      return {
+        pieces: ['a9', 'e9', 'e5', 'e4', 'e0', 'i0'].map(coord => ({
+          actual: center(coord),
+          expected: point(40 + 'abcdefghi'.indexOf(coord[0]) * 50, 40 + (9 - Number(coord[1])) * 50),
+        })),
+        paths: Array.from(svg.querySelectorAll('path'), path => path.getAttribute('d')),
+        labels: Array.from(svg.querySelectorAll('.river-label'), text => ({ text: text.textContent, y: text.getAttribute('y') })),
+      };
+    });
+    for (const { actual, expected } of geometry.pieces) {
+      expect(Math.abs(actual.x - expected.x)).toBeLessThan(2);
+      expect(Math.abs(actual.y - expected.y)).toBeLessThan(2);
+    }
+    expect(geometry.paths).toContain('M40 240H440');
+    expect(geometry.paths).toContain('M40 290H440');
+    expect(geometry.paths).toContain('M240 40V240M240 290V490');
+    expect(geometry.labels).toEqual([{ text: '楚 河', y: '274' }, { text: '漢 界', y: '274' }]);
+    await page.getByRole('button', { name: 'Close tutorial' }).click();
+  }
+});
+
+test('tutorial practice moves the piece and restores each exercise when revisited', async ({ page }) => {
+  await open(page);
+  await openTutorial(page);
+  const savedGame = await page.evaluate(() => localStorage.getItem('xiangqi-solo'));
+  const dialog = page.locator('app-tutorial');
+  const next = dialog.getByRole('button', { name: 'Next', exact: true });
+  const back = dialog.getByRole('button', { name: 'Back', exact: true });
+  const square = (coord: string) => dialog.locator(`[data-square="${coord}"]`);
+
+  await next.click();
+  await next.click();
+  await square('e5').click();
+  await expect(next).toBeDisabled();
+  await expect(square('e1')).toHaveAttribute('aria-label', 'e1 Red Chariot');
+  await square('e1').click();
+  await square('d1').click();
+  await expect(next).toBeDisabled();
+  await square('e5').click();
+  await expect(square('e1')).toHaveAttribute('aria-label', 'e1 empty');
+  await expect(square('e5')).toHaveAttribute('aria-label', 'e5 Red Chariot');
+  await expect(square('e5').locator('svg text')).toHaveText('車');
+  await expect(square('e5')).not.toHaveClass(/legal/);
+  await expect(next).toBeEnabled();
+
+  await next.click();
+  await back.click();
+  await expect(square('e1')).toHaveAttribute('aria-label', 'e1 Red Chariot');
+  await expect(square('e5')).toHaveAttribute('aria-label', 'e5 empty, legal destination');
+  await expect(next).toBeDisabled();
+  await square('e1').click();
+  await square('e5').click();
+  await next.click();
+  await next.click();
+
+  await expect(square('e5')).toHaveAttribute('aria-label', 'e5 Black Chariot, legal destination');
+  await square('e1').click();
+  await square('e5').click();
+  await expect(square('e1')).toHaveAttribute('aria-label', 'e1 empty');
+  await expect(square('e5')).toHaveAttribute('aria-label', 'e5 Red Cannon');
+  await expect(square('e3')).toHaveAttribute('aria-label', 'e3 Cannon screen');
+  await expect(square('e5').locator('svg text')).toHaveText('炮');
+  await expect(next).toBeEnabled();
+  expect(await page.evaluate(() => localStorage.getItem('xiangqi-solo'))).toBe(savedGame);
+});
+
+test('tutorial piece glyphs fit inside their discs on desktop and mobile', async ({ page }) => {
+  for (const viewport of [{ width: 1100, height: 900 }, { width: 390, height: 844 }]) {
+    await page.setViewportSize(viewport);
+    await open(page);
+    await openTutorial(page);
+    const dialog = page.locator('app-tutorial');
+    for (let step = 0; step < 7; step++) {
+      const pieces = await dialog.locator('app-chess-piece svg').evaluateAll(svgs => svgs.map(svg => {
+        const text = svg.querySelector('text')!;
+        const disc = svg.querySelectorAll('circle')[2];
+        const bounds = text.getBBox();
+        const cx = Number(disc.getAttribute('cx')), cy = Number(disc.getAttribute('cy'));
+        const radius = Number(disc.getAttribute('r'));
+        const maxDistance = Math.max(...[bounds.x, bounds.x + bounds.width].flatMap(x =>
+          [bounds.y, bounds.y + bounds.height].map(y => Math.hypot(x - cx, y - cy))));
+        return { glyph: text.textContent, maxDistance, radius };
+      }));
+      expect(pieces.length).toBeGreaterThan(0);
+      for (const piece of pieces) {
+        expect(piece.maxDistance, `${piece.glyph} should fit inside its disc`).toBeLessThan(piece.radius);
+      }
+      if (step === 2 || step === 4) {
+        await dialog.locator('[data-square="e1"]').click();
+        await dialog.locator('[data-square="e5"]').click();
+      }
+      await dialog.getByRole('button', { name: 'Next', exact: true }).click();
+    }
+    await page.getByRole('button', { name: 'Close tutorial' }).click();
+  }
+});
 
 test('computer play uses the worker, restores history, and remains usable on mobile', async ({ page }) => {
   const errors: string[] = [];

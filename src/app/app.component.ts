@@ -6,12 +6,13 @@ import { SoundService } from './core/sound.service';
 import { ComputerSetupComponent } from './components/computer-setup/computer-setup.component';
 import { NetworkLobbyComponent } from './components/network-lobby/network-lobby.component';
 import { GameScreenComponent } from './components/game-screen/game-screen.component';
+import { TutorialComponent } from './components/tutorial/tutorial.component';
 import { type GameAction } from './components/match-panel/match-panel.component';
 import { version } from '../../package.json';
 
 @Component({
   selector: 'app-root', standalone: true, templateUrl: './app.component.html',
-  imports: [ComputerSetupComponent, NetworkLobbyComponent, GameScreenComponent, NgTemplateOutlet],
+  imports: [ComputerSetupComponent, NetworkLobbyComponent, GameScreenComponent, TutorialComponent, NgTemplateOutlet],
   changeDetection: ChangeDetectionStrategy.Default,
 })
 export class AppComponent implements OnInit, OnDestroy {
@@ -37,6 +38,8 @@ export class AppComponent implements OnInit, OnDestroy {
   hintThinking = false;
   error = '';
   ready = false;
+  tutorialOpen = false;
+  private pendingTutorialResignation?: { id: string; roomId: string; matchId: string };
   private worker?: Worker;
   private requestId = 0;
   readonly network = new Network(event => this.networkChanged(event), message => { this.error = message; this.render(); });
@@ -57,6 +60,19 @@ export class AppComponent implements OnInit, OnDestroy {
   private render(): void { this.changeDetector.markForCheck(); }
   private networkChanged(event?: Event): void {
     const match = this.match;
+    const waiting = this.pendingTutorialResignation;
+    if (waiting && event?.id === waiting.id) {
+      this.pendingTutorialResignation = undefined;
+      const resignedMatch = this.network.rooms.find(room => room.id === waiting.roomId)?.matches.find(m => m.id === waiting.matchId);
+      if (resignedMatch?.head === waiting.id) {
+        this.selected = '';
+        this.tutorialOpen = true;
+      } else {
+        this.error = 'Your resignation was not accepted. The tutorial was not opened.';
+      }
+    } else if (waiting && !this.network.pending) {
+      this.pendingTutorialResignation = undefined;
+    }
     if (this.ready && this.mode !== 'computer' && event?.type === 'move' && match?.id === event.match && match.head === event.id) {
       this.playSound(match.game.lastMoveCaptured);
     }
@@ -135,6 +151,7 @@ export class AppComponent implements OnInit, OnDestroy {
   }
   selectMode(mode: Mode): void {
     this.unlockSound();
+    this.tutorialOpen = false; this.pendingTutorialResignation = undefined;
     this.stopEngine(); this.mode = mode; this.selected = ''; this.roomId = ''; this.matchId = '';
     this.render(); this.think();
   }
@@ -190,9 +207,10 @@ export class AppComponent implements OnInit, OnDestroy {
       else this.network.send({ type: 'resign', room: this.roomId, match: this.matchId, parent: this.match!.head });
     });
   }
-  chooseRoom(id: string): void { this.roomId = id; this.matchId = ''; this.selected = ''; }
+  chooseRoom(id: string): void { this.pendingTutorialResignation = undefined; this.roomId = id; this.matchId = ''; this.selected = ''; }
   chooseMatch(id: string): void {
     this.unlockSound();
+    this.pendingTutorialResignation = undefined;
     this.lobbyDialog?.nativeElement.close();
     this.matchId = id; this.selected = ''; this.flipped = this.mySide === 'black';
   }
@@ -215,7 +233,47 @@ export class AppComponent implements OnInit, OnDestroy {
       case 'resign': this.resign(); break;
       case 'retry': this.think(); break;
       case 'hint': this.requestHint(); break;
+      case 'tutorial': this.openTutorial(); break;
     }
+  }
+  openTutorial(): void {
+    const game = this.game, side = this.mySide;
+    if (!game || game.result || !side) {
+      this.tutorialOpen = true;
+      return;
+    }
+    if (this.mode !== 'computer' && this.network.pending) {
+      this.error = 'Wait for the previous chat update to be confirmed before opening the tutorial.';
+      return;
+    }
+    const message = this.mode === 'computer'
+      ? 'Abort the current game and open the tutorial?'
+      : 'Resign the current match and open the tutorial? Your opponent will win.';
+    if (!window.confirm(message)) return;
+    this.attempt(() => {
+      if (this.mode === 'computer') {
+        this.stopEngine();
+        this.local.result = opposite(side);
+        try { this.persist(); }
+        catch (error) { this.local.result = null; this.think(); throw error; }
+        this.selected = '';
+        this.tutorialOpen = true;
+      } else {
+        const match = this.match;
+        if (!match) throw new Error('The match is no longer available.');
+        const roomId = this.roomId, matchId = this.matchId;
+        const id = this.network.send({ type: 'resign', room: roomId, match: matchId, parent: match.head });
+        const updated = this.network.rooms.find(room => room.id === roomId)?.matches.find(m => m.id === matchId);
+        if (updated?.head === id) {
+          this.selected = '';
+          this.tutorialOpen = true;
+        } else if (this.network.pending === id) {
+          this.pendingTutorialResignation = { id, roomId, matchId };
+        } else {
+          throw new Error('Your resignation was not accepted. The tutorial was not opened.');
+        }
+      }
+    });
   }
 
   async ngOnInit(): Promise<void> {

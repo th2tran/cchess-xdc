@@ -1,0 +1,41 @@
+<app-game-screen [game]="game" [redName]="'Red'" [blackName]="'Black'"
+  [selected]="selected" [tutorialPosition]="pieceMap" [tutorialSource]="source"
+  [tutorialDestinations]="destinations" (squareSelected)="selectSquare($event)">
+  <aside class="panel game-panel tutorial-panel" aria-labelledby="tutorial-title">
+    <div class="tutorial-heading">
+      <div>
+        <p class="eyebrow">GUIDED TUTORIAL</p>
+        <h2 id="tutorial-title">{{ step.title }}</h2>
+      </div>
+      <button class="tutorial-close" (click)="close.emit()" aria-label="Close tutorial">×</button>
+    </div>
+
+    <div class="tutorial-progress" [attr.aria-label]="'Step ' + (index + 1) + ' of ' + steps.length">
+      @for (item of steps; track $index) {
+        <span [class.current]="$index === index" [class.done]="$index < index"></span>
+      }
+    </div>
+
+    <section class="tutorial-copy">
+      <p class="eyebrow">{{ step.label }}</p>
+      @for (paragraph of step.body; track paragraph) {
+        <p>{{ paragraph }}</p>
+      }
+      @if (step.practice) {
+        <div class="tutorial-practice" [class.complete]="practiceComplete" role="status">
+          <strong>{{ practiceComplete ? 'Practice complete' : step.practice }}</strong>
+          <span>{{ practiceComplete ? 'Nice move. Continue to the next lesson.' : 'Select the source, then the highlighted destination.' }}</span>
+        </div>
+      }
+    </section>
+
+    <div class="tutorial-actions">
+      <button (click)="previous()" [disabled]="index === 0">Back</button>
+      @if (index < steps.length - 1) {
+        <button class="primary" (click)="next()" [disabled]="!!step.practice && !practiceComplete">Next</button>
+      } @else {
+        <button class="primary" (click)="finish()">Finish tutorial</button>
+      }
+    </div>
+  </aside>
+</app-game-screen>

@@ -22,7 +22,7 @@ export const pieceNames = ['', 'Pawn', 'Advisor', 'Elephant', 'Horse', 'Cannon',
     svg { display: block; width: 100%; height: 100%; color: #24201c; }
     svg.red { color: #ad3027; }
     svg .piece-glyph {
-      font: 600 49px "Noto Serif CJK SC", "Songti SC", "SimSun", serif;
+      font: 600 var(--piece-glyph-size, 49px) "Noto Serif CJK SC", "Songti SC", "SimSun", serif;
       fill: currentColor;
     }
   `,

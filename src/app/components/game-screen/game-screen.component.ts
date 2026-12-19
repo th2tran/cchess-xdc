@@ -1,7 +1,7 @@
 import { ChangeDetectionStrategy, Component, input, output } from '@angular/core';
 import { Game, type Side } from '../../core/game';
 import { type Mode } from '../../core/network';
-import { BoardComponent } from '../board/board.component';
+import { BoardComponent, type BoardPiece } from '../board/board.component';
 import { CapturedPiecesComponent } from '../captured-pieces/captured-pieces.component';
 import { MatchPanelComponent, type GameAction } from '../match-panel/match-panel.component';
 
@@ -21,6 +21,9 @@ export class GameScreenComponent {
   readonly hint = input('');
   readonly hintThinking = input(false);
   readonly pending = input(false);
+  readonly tutorialPosition = input<ReadonlyMap<string, BoardPiece>>();
+  readonly tutorialSource = input('');
+  readonly tutorialDestinations = input<readonly string[]>([]);
   readonly squareSelected = output<string>();
   readonly action = output<GameAction>();
 }
