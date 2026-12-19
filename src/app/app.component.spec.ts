@@ -1,7 +1,8 @@
 import { TestBed } from '@angular/core/testing';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { AppComponent } from './app.component';
-import { type Level, type Side } from './core/game';
+import { Game, type Level, type Side } from './core/game';
+import { type Event } from './core/network';
 
 class MockWorker {
   static instances: MockWorker[] = [];
@@ -19,7 +20,7 @@ async function createApp(side?: Side) {
   const fixture = TestBed.createComponent(AppComponent);
   vi.spyOn(fixture.componentInstance.network, 'init').mockResolvedValue();
   vi.spyOn(fixture.componentInstance.sound, 'unlock').mockResolvedValue();
-  vi.spyOn(fixture.componentInstance.sound, 'play').mockImplementation(() => {});
+  vi.spyOn(fixture.componentInstance.sound, 'play').mockResolvedValue();
   if (side) {
     fixture.componentInstance.human = side;
     fixture.componentInstance.flipped = side === 'black';
@@ -60,7 +61,7 @@ describe('computer move hints', () => {
     expect(app.canPlay).toBe(true);
     app.play('a4');
     expect(app.local.moves).toEqual(['a3a4']);
-    expect(app.sound.play).toHaveBeenCalledExactlyOnceWith(false);
+    expect(app.sound.play).toHaveBeenCalledExactlyOnceWith(false, false);
     expect(app.hint).toBe('');
     expect(app.hintThinking).toBe(false);
     expect(app.busy).toBe(true);
@@ -104,12 +105,36 @@ describe('computer move hints', () => {
     const app = await createApp('red');
     expect(app.sound.play).not.toHaveBeenCalled();
     app.play('b2'); app.play('b9');
-    expect(app.sound.play).toHaveBeenNthCalledWith(1, true);
+    expect(app.sound.play).toHaveBeenNthCalledWith(1, true, false);
     MockWorker.instances[0].reply({ move: 'a6a5' });
-    expect(app.sound.play).toHaveBeenNthCalledWith(2, false);
+    expect(app.sound.play).toHaveBeenNthCalledWith(2, false, false);
     app.undo();
     expect(app.sound.play).toHaveBeenCalledTimes(2);
     expect(app.local.moves).toEqual([]);
+  });
+  it('plays the checkmate sequence only for a live mating move', async () => {
+    const app = await createApp('red');
+    app.local = new Game('4k4/3R1R3/4R4/9/9/9/9/9/9/3K5 w - - 0 1');
+    app.play('e7'); app.play('e8');
+    expect(app.sound.play).toHaveBeenCalledExactlyOnceWith(false, true);
+    app.undo();
+    expect(app.sound.play).toHaveBeenCalledTimes(1);
+  });
+  it('plays the checkmate sequence for a live network match, including spectators', async () => {
+    const app = await createApp('red');
+    const red = { id: 'red', name: 'Red' }, black = { id: 'black', name: 'Black' };
+    const game = new Game('4k4/3R1R3/4R4/9/9/9/9/9/9/3K5 w - - 0 1');
+    expect(game.play('e7e8')).toBe(true);
+    app.mode = 'duel'; app.roomId = 'room'; app.matchId = 'match';
+    app.network.rooms = [{ id: 'room', title: 'Room', kind: 'duel', host: red.id,
+      players: [red, black], started: true, matches: [{ id: 'match', red, black, game, head: 'move' }] }];
+    const event: Event = { id: 'move', clock: 1, player: red, type: 'move', room: 'room',
+      match: 'match', parent: 'start', move: 'e7e8' };
+    app['networkChanged'](event);
+    expect(app.sound.play).toHaveBeenCalledExactlyOnceWith(false, true);
+    app['networkChanged']();
+    app['networkChanged']({ ...event, id: 'ignored' });
+    expect(app.sound.play).toHaveBeenCalledTimes(1);
   });
 
   describe('default computer side', () => {

@@ -9,6 +9,10 @@ export class SoundService implements OnDestroy {
   private readonly diagnostics = inject(DiagnosticsService);
   private context?: AudioContext;
   private output?: GainNode;
+  private ready?: Promise<void>;
+  private sounds?: { move: AudioBuffer; capture: AudioBuffer; checkmate: AudioBuffer; celebration: AudioBuffer };
+  private readonly sources = new Set<AudioBufferSourceNode>();
+  private muteGeneration = 0;
 
   initialize(): void {
     const preference = localStorage.getItem('xiangqi-sound');
@@ -20,6 +24,10 @@ export class SoundService implements OnDestroy {
     const enabled = !this.enabled();
     localStorage.setItem('xiangqi-sound', enabled ? 'on' : 'off');
     this.enabled.set(enabled);
+    if (!enabled) {
+      this.muteGeneration++;
+      for (const source of this.sources) source.stop();
+    }
     this.diagnostics.log('info', `Move sound ${enabled ? 'enabled' : 'muted'}.`);
     if (this.context && this.output) this.output.gain.setValueAtTime(enabled ? MOVE_SOUND_GAIN : 0, this.context.currentTime);
   }
@@ -33,39 +41,54 @@ export class SoundService implements OnDestroy {
       this.output.gain.setValueAtTime(MOVE_SOUND_GAIN, this.context.currentTime);
       this.output.connect(this.context.destination);
     }
-    if (this.context.state === 'suspended') {
-      this.diagnostics.log('verbose', 'Move audio resume requested.');
-      await this.context.resume();
-      this.diagnostics.log('info', `Move audio resume completed: state=${this.context.state}.`);
+    const context = this.context;
+    if (!this.ready) {
+      this.ready = (async () => {
+        const resume = context.state === 'suspended' ? context.resume() : Promise.resolve();
+        const load = async (path: string) => {
+          const response = await fetch(path);
+          if (!response.ok) throw new Error(`Could not load ${path}: HTTP ${response.status}`);
+          return context.decodeAudioData(await response.arrayBuffer());
+        };
+        const [move, capture, checkmate, celebration] = await Promise.all([
+          load('./sounds/move.wav'), load('./sounds/capture.wav'),
+          load('./sounds/checkmate.wav'), load('./sounds/celebration.mp3'), resume,
+        ]);
+        if (context.state !== 'running') throw new Error('The move audio context could not be started.');
+        this.sounds = { move, capture, checkmate, celebration };
+        this.diagnostics.log('info', 'Move audio ready.');
+      })().catch(error => {
+        this.ready = undefined;
+        throw error;
+      });
+    } else if (context.state === 'suspended' && this.sounds) {
+      await context.resume();
     }
+    await this.ready;
   }
-  play(capture: boolean): void {
+  async play(capture: boolean, checkmate = false): Promise<void> {
     const context = this.context, output = this.output;
     // Audio is unlocked by a user gesture, never by loading or replaying a game.
-    if (!this.enabled() || !context || !output || context.state !== 'running') {
+    if (!this.enabled() || !context || !output || !this.ready) {
       this.diagnostics.log('warning', `Move sound skipped: enabled=${this.enabled()}, state=${context?.state ?? 'not created'}.`);
       return;
     }
+    const generation = this.muteGeneration;
+    await this.ready;
+    if (!this.enabled() || generation !== this.muteGeneration || context.state !== 'running' || !this.sounds) return;
     this.diagnostics.log('verbose', `Playing ${capture ? 'capture' : 'move'} sound.`);
-    const knock = (delay: number, frequency: number, volume: number, duration: number) => {
-      const start = context.currentTime + delay;
-      const oscillator = context.createOscillator(), gain = context.createGain();
-      oscillator.type = 'triangle';
-      oscillator.frequency.setValueAtTime(frequency, start);
-      oscillator.frequency.exponentialRampToValueAtTime(frequency * 0.4, start + duration);
-      gain.gain.setValueAtTime(0.0001, start);
-      gain.gain.linearRampToValueAtTime(volume, start + 0.003);
-      gain.gain.exponentialRampToValueAtTime(0.0001, start + duration);
-      oscillator.connect(gain);
-      gain.connect(output);
-      oscillator.onended = () => { oscillator.disconnect(); gain.disconnect(); };
-      oscillator.start(start);
-      oscillator.stop(start + duration);
-    };
-    if (capture) {
-      knock(0, 340, 0.5, 0.09);
-      knock(0.055, 220, 0.35, 0.12);
-    } else knock(0, 560, 0.4, 0.075);
+    const buffers = [capture ? this.sounds.capture : this.sounds.move];
+    if (checkmate) buffers.push(this.sounds.checkmate, this.sounds.celebration);
+    let start = context.currentTime;
+    for (const buffer of buffers) {
+      const source = context.createBufferSource();
+      source.buffer = buffer;
+      source.connect(output);
+      this.sources.add(source);
+      source.onended = () => { source.disconnect(); this.sources.delete(source); };
+      source.start(start);
+      start += buffer.duration;
+    }
   }
   ngOnDestroy(): void {
     void this.context?.close().catch(error => console.warn('Could not close move audio:', error));

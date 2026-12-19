@@ -2,19 +2,13 @@ import { TestBed } from '@angular/core/testing';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { SoundService } from './sound.service';
 
-class Parameter {
-  setValueAtTime = vi.fn();
-  linearRampToValueAtTime = vi.fn();
-  exponentialRampToValueAtTime = vi.fn();
-}
 class Gain {
-  gain = new Parameter();
+  gain = { setValueAtTime: vi.fn() };
   connect = vi.fn();
   disconnect = vi.fn();
 }
-class Oscillator {
-  frequency = new Parameter();
-  type = 'sine';
+class BufferSource {
+  buffer?: { duration: number; id: number };
   connect = vi.fn();
   disconnect = vi.fn();
   start = vi.fn();
@@ -25,65 +19,107 @@ class MockAudioContext {
   static instances: MockAudioContext[] = [];
   state = 'suspended';
   currentTime = 1;
+  sampleRate = 44100;
   destination = {};
   gains: Gain[] = [];
-  oscillators: Oscillator[] = [];
+  sources: BufferSource[] = [];
   resume = vi.fn(async () => { this.state = 'running'; });
   close = vi.fn(async () => { this.state = 'closed'; });
+  decodeAudioData = vi.fn(async (data: ArrayBuffer) => ({ duration: data.byteLength / 10, id: data.byteLength }));
   constructor() { MockAudioContext.instances.push(this); }
   createGain() { const gain = new Gain(); this.gains.push(gain); return gain; }
-  createOscillator() { const oscillator = new Oscillator(); this.oscillators.push(oscillator); return oscillator; }
+  createBufferSource() { const source = new BufferSource(); this.sources.push(source); return source; }
 }
 describe('SoundService', () => {
   let preferences: Map<string, string>;
+  let moveData: ArrayBuffer;
+  let captureData: ArrayBuffer;
   beforeEach(() => {
     preferences = new Map();
+    moveData = new ArrayBuffer(1);
+    captureData = new ArrayBuffer(2);
     MockAudioContext.instances = [];
     vi.stubGlobal('localStorage', {
       getItem: (key: string) => preferences.get(key) ?? null,
       setItem: (key: string, value: string) => preferences.set(key, value),
     });
     vi.stubGlobal('AudioContext', MockAudioContext);
+    vi.stubGlobal('fetch', vi.fn(async (path: string) => ({
+      ok: true, arrayBuffer: async () => path.endsWith('/move.wav') ? moveData :
+        path.endsWith('/capture.wav') ? captureData :
+        new ArrayBuffer(path.endsWith('/checkmate.wav') ? 3 : 4),
+    })));
   });
   afterEach(() => vi.unstubAllGlobals());
 
-  it('waits for audio unlock and creates different move and capture sounds', async () => {
+  it('loads the recordings once and plays the matching sound for each move', async () => {
     const sound = TestBed.inject(SoundService);
-    sound.initialize(); sound.play(false);
+    sound.initialize();
+    await sound.play(false);
     expect(MockAudioContext.instances).toHaveLength(0);
-    await sound.unlock();
+    const unlocking = sound.unlock();
+    const playing = sound.play(false);
+    await Promise.all([unlocking, playing]);
     const context = MockAudioContext.instances[0];
     expect(context.resume).toHaveBeenCalledOnce();
     expect(context.gains[0].gain.setValueAtTime).toHaveBeenLastCalledWith(0.5, context.currentTime);
-    sound.play(false);
-    expect(context.oscillators).toHaveLength(1);
-    sound.play(true);
-    expect(context.oscillators).toHaveLength(3);
-    for (const oscillator of context.oscillators) {
-      expect(oscillator.start).toHaveBeenCalledOnce();
-      expect(oscillator.stop).toHaveBeenCalledOnce();
-      oscillator.onended?.();
-      expect(oscillator.disconnect).toHaveBeenCalledOnce();
+    expect(context.sources[0].buffer?.id).toBe(1);
+    await sound.play(true);
+    expect(context.sources[1].buffer?.id).toBe(2);
+    expect(fetch).toHaveBeenCalledTimes(4);
+    for (const source of context.sources) {
+      expect(source.start).toHaveBeenCalledOnce();
+      source.onended?.();
+      expect(source.disconnect).toHaveBeenCalledOnce();
     }
+  });
+  it('schedules checkmate and celebration after the final move and cancels them on mute', async () => {
+    const sound = TestBed.inject(SoundService);
+    await sound.unlock();
+    await sound.play(true, true);
+    const context = MockAudioContext.instances[0];
+    expect(context.sources.map(source => source.buffer?.id)).toEqual([2, 3, 4]);
+    expect(context.sources[0].start).toHaveBeenCalledWith(1);
+    expect(context.sources[1].start).toHaveBeenCalledWith(1.2);
+    expect(context.sources[2].start).toHaveBeenCalledWith(1.5);
+    sound.toggle();
+    for (const source of context.sources) expect(source.stop).toHaveBeenCalledOnce();
+    sound.toggle();
+    expect(context.sources).toHaveLength(3);
   });
   it('persists mute, silences playback immediately, and never replays muted moves', async () => {
     const sound = TestBed.inject(SoundService);
     await sound.unlock();
     const context = MockAudioContext.instances[0];
     sound.toggle();
-    sound.play(true);
+    await sound.play(true);
     expect(sound.enabled()).toBe(false);
     expect(preferences.get('xiangqi-sound')).toBe('off');
     expect(context.gains[0].gain.setValueAtTime).toHaveBeenLastCalledWith(0, context.currentTime);
-    expect(context.oscillators).toHaveLength(0);
+    expect(context.sources).toHaveLength(0);
     sound.toggle();
     await sound.unlock();
     expect(context.gains[0].gain.setValueAtTime).toHaveBeenLastCalledWith(0.5, context.currentTime);
-    expect(context.oscillators).toHaveLength(0);
-    sound.play(false);
-    expect(context.oscillators).toHaveLength(1);
+    await sound.play(false);
+    expect(context.sources).toHaveLength(1);
     sound.ngOnDestroy();
     expect(context.close).toHaveBeenCalledOnce();
+  });
+  it('does not replay a pending move after muting and unmuting', async () => {
+    let finish!: () => void;
+    const pending = new Promise<void>(resolve => { finish = resolve; });
+    vi.stubGlobal('fetch', vi.fn(async () => {
+      await pending;
+      return { ok: true, arrayBuffer: async () => moveData };
+    }));
+    const sound = TestBed.inject(SoundService);
+    const unlocking = sound.unlock();
+    const playing = sound.play(false);
+    sound.toggle();
+    sound.toggle();
+    finish();
+    await Promise.all([unlocking, playing]);
+    expect(MockAudioContext.instances[0].sources).toHaveLength(0);
   });
   it('restores muted preferences without opening audio and surfaces unsupported audio', async () => {
     const sound = TestBed.inject(SoundService);
@@ -94,5 +130,12 @@ describe('SoundService', () => {
     sound.toggle();
     vi.stubGlobal('AudioContext', undefined);
     await expect(sound.unlock()).rejects.toThrow('does not support Web Audio');
+  });
+  it('reports failed recording loads and retries on the next unlock', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => ({ ok: false, status: 404 })));
+    const sound = TestBed.inject(SoundService);
+    await expect(sound.unlock()).rejects.toThrow('HTTP 404');
+    await expect(sound.unlock()).rejects.toThrow('HTTP 404');
+    expect(fetch).toHaveBeenCalledTimes(8);
   });
 });

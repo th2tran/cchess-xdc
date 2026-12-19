@@ -1,0 +1,16 @@
+move.wav, capture.wav and checkmate.wav (originally check.wav) are from
+the Xiangqi game by MeldrumJon:
+https://github.com/MeldrumJon/Xiangqi/tree/4d48bd82351bb57356cf2df9f6e12345104e369b/res
+
+The project's README identifies the recordings as derived from board game
+sounds by KaterinaGalasova and releases its sounds under CC0 1.0:
+https://github.com/MeldrumJon/Xiangqi#license
+https://freesound.org/people/KaterinaGalasova/sounds/461931/
+https://creativecommons.org/publicdomain/zero/1.0/
+
+celebration.mp3 is "Victory" by Musheran, released under CC0 1.0:
+https://opengameart.org/content/victory-6
+
+background.mp3 is "Chinese Loop" by Umplix, from "Short Looping Songs",
+released under CC0 1.0. Converted from the original WAV to MP3.
+https://opengameart.org/content/short-looping-songs

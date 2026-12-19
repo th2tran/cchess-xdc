@@ -83,7 +83,7 @@ export class AppComponent implements OnInit, OnDestroy {
       this.pendingTutorialResignation = undefined;
     }
     if (this.ready && this.mode !== 'computer' && event?.type === 'move' && match?.id === event.match && match.head === event.id) {
-      this.playSound(match.game.lastMoveCaptured);
+      this.playSound(match.game.lastMoveCaptured, !!match.game.checkmatedSide);
     }
     this.render();
   }
@@ -108,9 +108,8 @@ export class AppComponent implements OnInit, OnDestroy {
       }
     });
   }
-  private playSound(capture: boolean): void {
-    try { this.sound.play(capture); }
-    catch (error) { this.reportSound(error); }
+  private playSound(capture: boolean, checkmate: boolean): void {
+    void this.sound.play(capture, checkmate).catch(error => this.reportSound(error));
   }
   toggleSound(): void {
     this.attempt(() => { this.sound.toggle(); this.soundNotice = ''; });
@@ -128,7 +127,7 @@ export class AppComponent implements OnInit, OnDestroy {
     if (!this.local.play(move)) throw new Error('Cannot play this move.');
     this.diagnostics.log('verbose', `Computer game move played: capture=${this.local.lastMoveCaptured}.`);
     this.hint = '';
-    this.playSound(this.local.lastMoveCaptured);
+    this.playSound(this.local.lastMoveCaptured, !!this.local.checkmatedSide);
     this.persist();
   }
   private persist(): void {

@@ -3,11 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { MusicService } from './music.service';
 
 class MockBuffer {
-  readonly channels: Float32Array[];
-  constructor(readonly length: number, channels: number) {
-    this.channels = Array.from({ length: channels }, () => new Float32Array(length));
-  }
-  getChannelData(channel: number) { return this.channels[channel]; }
+  readonly duration = 17;
 }
 class MockSource {
   buffer?: MockBuffer;
@@ -22,7 +18,7 @@ class MockAudioContext {
   static holdResume = false;
   static finishResume?: () => void;
   state = 'suspended';
-  sampleRate = 4000;
+  sampleRate = 44100;
   currentTime = 0;
   destination = {};
   sources: MockSource[] = [];
@@ -34,11 +30,11 @@ class MockAudioContext {
   close = vi.fn(async () => { this.state = 'closed'; });
   constructor() { MockAudioContext.instances.push(this); }
   createGain() { return { gain: { setValueAtTime: vi.fn() }, connect: vi.fn() }; }
-  createBuffer(channels: number, length: number) {
-    const buffer = new MockBuffer(length, channels);
+  decodeAudioData = vi.fn(async (_data: ArrayBuffer) => {
+    const buffer = new MockBuffer();
     this.buffers.push(buffer);
     return buffer;
-  }
+  });
   createBufferSource() { const source = new MockSource(); this.sources.push(source); return source; }
 }
 
@@ -54,6 +50,9 @@ describe('MusicService', () => {
       setItem: (key: string, value: string) => preferences.set(key, value),
     });
     vi.stubGlobal('AudioContext', MockAudioContext);
+    vi.stubGlobal('fetch', vi.fn(async () => ({
+      ok: true, arrayBuffer: async () => new ArrayBuffer(1),
+    })));
   });
   afterEach(() => vi.unstubAllGlobals());
 
@@ -66,13 +65,8 @@ describe('MusicService', () => {
     expect(context.sources).toHaveLength(1);
     expect(context.sources[0].loop).toBe(true);
     expect(context.sources[0].start).toHaveBeenCalledOnce();
-    expect(context.buffers[0].length / context.sampleRate).toBeGreaterThan(10);
-    for (const channel of context.buffers[0].channels) {
-      expect(channel[0]).toBe(0);
-      expect(Math.abs(channel.at(-1)!)).toBe(0);
-      expect(channel.some(value => Math.abs(value) > 0.01)).toBe(true);
-      expect(channel.every(value => Math.abs(value) < 1)).toBe(true);
-    }
+    expect(context.sources[0].buffer).toBe(context.buffers[0]);
+    expect(fetch).toHaveBeenCalledExactlyOnceWith('./sounds/background.mp3');
 
     music.toggle();
     expect(preferences.get('xiangqi-music')).toBe('off');
@@ -87,6 +81,34 @@ describe('MusicService', () => {
     music.ngOnDestroy();
     expect(context.sources[1].stop).toHaveBeenCalledOnce();
     expect(context.close).toHaveBeenCalledOnce();
+  });
+
+  it('does not start if muted while the recording is loading', async () => {
+    let finish!: () => void;
+    const pending = new Promise<void>(resolve => { finish = resolve; });
+    vi.stubGlobal('fetch', vi.fn(async () => {
+      await pending;
+      return { ok: true, arrayBuffer: async () => new ArrayBuffer(1) };
+    }));
+    const music = TestBed.inject(MusicService);
+    const starting = music.unlock();
+    await vi.waitFor(() => expect(fetch).toHaveBeenCalledOnce());
+    music.toggle();
+    finish();
+    await starting;
+    expect(MockAudioContext.instances[0].sources).toHaveLength(0);
+    music.toggle();
+    await music.unlock();
+    expect(MockAudioContext.instances[0].sources).toHaveLength(1);
+    expect(fetch).toHaveBeenCalledOnce();
+  });
+
+  it('reports a failed recording load and retries on the next unlock', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => ({ ok: false, status: 404 })));
+    const music = TestBed.inject(MusicService);
+    await expect(music.unlock()).rejects.toThrow('HTTP 404');
+    await expect(music.unlock()).rejects.toThrow('HTTP 404');
+    expect(fetch).toHaveBeenCalledTimes(2);
   });
 
   it('does not start if muted while audio is resuming', async () => {

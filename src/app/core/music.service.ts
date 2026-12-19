@@ -1,44 +1,6 @@
 import { Injectable, inject, signal, type OnDestroy } from '@angular/core';
 import { DiagnosticsService } from './diagnostics.service';
 
-const NOTES = [
-  293.66, 369.99, 440, 369.99, 329.63, 293.66, 246.94, 0,
-  293.66, 329.63, 369.99, 440, 493.88, 440, 369.99, 0,
-  587.33, 493.88, 440, 369.99, 440, 329.63, 293.66, 0,
-  246.94, 293.66, 329.63, 369.99, 329.63, 293.66, 293.66, 0,
-];
-const STEP_SECONDS = 0.55;
-
-function createMusic(context: AudioContext): AudioBuffer {
-  const rate = context.sampleRate;
-  const buffer = context.createBuffer(2, Math.ceil(NOTES.length * STEP_SECONDS * rate), rate);
-  const left = buffer.getChannelData(0), right = buffer.getChannelData(1);
-  const note = (frequency: number, start: number, duration: number, volume: number, pan: number, decay: number) => {
-    const first = Math.round(start * rate);
-    const end = Math.min(buffer.length, first + Math.round(duration * rate));
-    for (let i = first; i < end; i++) {
-      const time = (i - first) / rate;
-      const envelope = Math.min(1, time / 0.02, (duration - time) / 0.08) * Math.exp(-decay * time);
-      const phase = 2 * Math.PI * frequency * time;
-      const sample = volume * envelope * (Math.sin(phase) + 0.25 * Math.sin(2 * phase) + 0.12 * Math.sin(3 * phase)) / 1.37;
-      left[i] += sample * (1 - pan);
-      right[i] += sample * pan;
-    }
-  };
-  NOTES.forEach((frequency, index) => {
-    if (frequency) note(frequency, index * STEP_SECONDS, 1.1, 0.45, index % 2 ? 0.65 : 0.35, 2.5);
-  });
-  [146.83, 123.47, 164.81, 146.83].forEach((frequency, index) => {
-    note(frequency, index * 8 * STEP_SECONDS, 3.2, 0.23, 0.5, 0.8);
-  });
-  for (let i = 0; i < buffer.length; i++) {
-    const fade = Math.min(1, i / (rate * 0.05), (buffer.length - 1 - i) / (rate * 0.3));
-    left[i] *= fade;
-    right[i] *= fade;
-  }
-  return buffer;
-}
-
 @Injectable({ providedIn: 'root' })
 export class MusicService implements OnDestroy {
   readonly enabled = signal(true);
@@ -46,6 +8,7 @@ export class MusicService implements OnDestroy {
   private context?: AudioContext;
   private output?: GainNode;
   private buffer?: AudioBuffer;
+  private loading?: Promise<AudioBuffer>;
   private source?: AudioBufferSourceNode;
   private destroyed = false;
 
@@ -81,7 +44,7 @@ export class MusicService implements OnDestroy {
     const context = this.context;
     if (!this.output) {
       const output = context.createGain();
-      output.gain.setValueAtTime(0.25, context.currentTime);
+      output.gain.setValueAtTime(0.15, context.currentTime);
       output.connect(context.destination);
       this.output = output;
     }
@@ -93,7 +56,19 @@ export class MusicService implements OnDestroy {
     if (!this.enabled() || this.destroyed) return;
     if (context.state !== 'running') throw new Error('The audio context could not be started.');
     if (this.source) return;
-    this.buffer ??= createMusic(context);
+    if (!this.buffer) {
+      this.loading ??= (async () => {
+        const response = await fetch('./sounds/background.mp3');
+        if (!response.ok) throw new Error(`Could not load background music: HTTP ${response.status}`);
+        return context.decodeAudioData(await response.arrayBuffer());
+      })().catch(error => {
+        this.loading = undefined;
+        throw error;
+      });
+      this.buffer = await this.loading;
+    }
+    if (!this.enabled() || this.destroyed || this.source) return;
+    if (context.state !== 'running') throw new Error('The audio context could not be started.');
     const source = context.createBufferSource();
     source.buffer = this.buffer;
     source.loop = true;

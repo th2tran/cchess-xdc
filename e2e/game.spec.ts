@@ -5,12 +5,10 @@ declare global { interface Window { moveSoundStarts: number; musicStarts: number
 async function monitorSounds(page: Page) {
   await page.addInitScript(() => {
     window.moveSoundStarts = 0;
-    const createOscillator = AudioContext.prototype.createOscillator;
-    AudioContext.prototype.createOscillator = function () {
-      const oscillator = createOscillator.call(this);
-      const start = oscillator.start.bind(oscillator);
-      oscillator.start = when => { window.moveSoundStarts++; start(when); };
-      return oscillator;
+    const start = AudioBufferSourceNode.prototype.start;
+    AudioBufferSourceNode.prototype.start = function (when, offset, duration) {
+      if (!this.loop) window.moveSoundStarts++;
+      return start.call(this, when, offset, duration);
     };
   });
 }
@@ -547,7 +545,7 @@ test('move sounds distinguish captures, stay silent for hints, and remember mute
   expect(await soundStarts(page)).toBe(0);
   await move(page, 'b2', 'b9');
   await expect(page.locator('.moves li')).toHaveCount(2);
-  await expect.poll(() => soundStarts(page)).toBeGreaterThanOrEqual(3);
+  await expect.poll(() => soundStarts(page)).toBe(2);
   await expect(page.getByText('Sound unavailable:', { exact: false })).toHaveCount(0);
   await mode(page);
   await page.getByRole('button', { name: 'Game settings', exact: true }).click();
