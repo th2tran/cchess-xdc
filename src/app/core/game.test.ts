@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { Game, levels, square } from './game';
+import { Game, gameStatus, levels, square } from './game';
 
 describe('Wukong rules integration', () => {
   it('starts with 32 pieces and 44 legal moves, rejects illegal moves and alternates turns', () => {
@@ -40,6 +40,47 @@ describe('Wukong rules integration', () => {
     expect(game.result).toBeNull();
     for (const move of cycle) expect(game.play(move)).toBe(true);
     expect(game.result).toBe('draw');
+  });
+  it.each([
+    { side: 'red', winner: 'black', fen: '4k4/9/5R3/9/4P4/9/9/9/9/4K4 w - - 0 1', cycle: ['f7e7', 'e9f9', 'e7f7', 'f9e9'] },
+    { side: 'black', winner: 'red', fen: '4k4/9/9/9/9/4p4/9/5r3/9/4K4 b - - 0 1', cycle: ['f2e2', 'e0f0', 'e2f2', 'f0e0'] },
+  ])('makes $side lose for perpetual check on the third occurrence', ({ side, winner, fen, cycle }) => {
+    const game = new Game(fen);
+    for (const move of cycle) expect(game.play(move)).toBe(true);
+    expect(game.result).toBeNull();
+    for (const move of cycle) expect(game.play(move)).toBe(true);
+    expect(game.result).toBe(winner);
+    expect(game.perpetualCheckBy).toBe(side);
+    expect(gameStatus(game)).toContain('Perpetual check');
+    expect(game.legal).toEqual([]);
+    expect(game.play(cycle[0])).toBe(false);
+    const restored = new Game(fen);
+    for (const move of game.moves) expect(restored.play(move)).toBe(true);
+    expect(restored.result).toBe(winner);
+    expect(restored.perpetualCheckBy).toBe(side);
+  });
+  it('allows three consecutive checks when they do not force a third occurrence', () => {
+    const game = new Game('4k4/9/5R3/9/4P4/9/9/9/9/4K4 w - - 0 1');
+    for (const move of ['f7e7', 'e9f9', 'e7f7', 'f9e9', 'f7f9']) {
+      expect(game.play(move)).toBe(true);
+      if (game.turn === 'black') expect(game.check).toBe(true);
+    }
+    expect(game.result).toBeNull();
+    expect(game.perpetualCheckBy).toBeNull();
+  });
+  it('draws a repetition with intermittent checks rather than penalizing the checker', () => {
+    const game = new Game('4k4/9/5R3/9/4P4/9/9/9/9/4K4 w - - 0 1');
+    const cycle = ['f7g7', 'e9f9', 'g7f7', 'f9e9'];
+    for (const move of [...cycle, ...cycle]) expect(game.play(move)).toBe(true);
+    expect(game.result).toBe('draw');
+    expect(game.perpetualCheckBy).toBeNull();
+  });
+  it('prioritizes a perpetual-check loss over the quiet-ply draw', () => {
+    const game = new Game('4k4/9/5R3/9/4P4/9/9/9/9/4K4 w - - 112 1');
+    const cycle = ['f7e7', 'e9f9', 'e7f7', 'f9e9'];
+    for (const move of [...cycle, ...cycle]) expect(game.play(move)).toBe(true);
+    expect(game.engine.getSixty()).toBe(120);
+    expect(game.result).toBe('black');
   });
   it('draws at 120 quiet plies but resets the counter for pawn moves', () => {
     const fen = 'rnbakabnr/9/1c5c1/p1p1p1p1p/9/9/P1P1P1P1P/1C5C1/9/RNBAKABNR w - - 119 1';

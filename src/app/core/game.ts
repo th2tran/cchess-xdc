@@ -10,7 +10,7 @@ export const levels: Record<Level, { depth: number; milliseconds: number }> = {
 export const opposite = (side: Side): Side => side === 'red' ? 'black' : 'red';
 export function gameStatus(game: Game, thinking = false): string {
   if (game.result === 'draw') return 'Draw';
-  if (game.result) return `${game.result === 'red' ? 'Red' : 'Black'} wins`;
+  if (game.result) return `${game.result === 'red' ? 'Red' : 'Black'} wins${game.perpetualCheckBy ? ' · Perpetual check' : ''}`;
   if (thinking) return 'Wukong is thinking…';
   return `${game.turn === 'red' ? 'Red' : 'Black'} to move${game.check ? ' · Check!' : ''}`;
 }
@@ -22,7 +22,9 @@ export class Game {
   moves: string[] = [];
   lastMoveCaptured = false;
   result: Side | 'draw' | null = null;
-  private positions = new Map<string, number>();
+  perpetualCheckBy: Side | null = null;
+  private positions = new Map<string, number[]>();
+  private checks: { side: Side; check: boolean }[] = [];
 
   constructor(fen?: string, hashMb = 0) {
     this.engine = Engine(hashMb);
@@ -42,20 +44,36 @@ export class Game {
     this.engine.resetSearchPly();
     const move = this.engine.generateLegalMoves().find(({ move }) => this.engine.moveToString(move) === text);
     if (!move) return false;
+    const side = this.turn;
     this.lastMoveCaptured = !!this.engine.getCaptureFlag(move.move);
     this.engine.makeMove(move.move);
     this.engine.resetSearchPly();
     this.moves.push(text);
-    const count = this.recordPosition();
+    this.checks.push({ side, check: this.check });
+    const occurrences = this.recordPosition();
     this.updateResult();
-    if (!this.result && (count >= 3 || this.engine.getSixty() >= 120)) this.result = 'draw';
+    if (!this.result && occurrences.length >= 3) {
+      const repeatedMoves = this.checks.slice(occurrences[occurrences.length - 3]);
+      const checkingSides = (['red', 'black'] as const).filter(side => {
+        const moves = repeatedMoves.filter(move => move.side === side);
+        return moves.length > 0 && moves.every(move => move.check);
+      });
+      if (checkingSides.length === 1) {
+        this.perpetualCheckBy = checkingSides[0];
+        this.result = opposite(this.perpetualCheckBy);
+      } else {
+        this.result = 'draw';
+      }
+    }
+    if (!this.result && this.engine.getSixty() >= 120) this.result = 'draw';
     return true;
   }
-  private recordPosition(): number {
+  private recordPosition(): number[] {
     const key = Array.from({ length: 90 }, (_, i) => this.engine.getPiece(square(i % 9, Math.floor(i / 9)))).join(',') + this.turn;
-    const count = (this.positions.get(key) ?? 0) + 1;
-    this.positions.set(key, count);
-    return count;
+    const occurrences = this.positions.get(key) ?? [];
+    occurrences.push(this.moves.length);
+    this.positions.set(key, occurrences);
+    return occurrences;
   }
   private updateResult(): void {
     const pieces = Array.from({ length: 90 }, (_, i) => this.engine.getPiece(square(i % 9, Math.floor(i / 9))));

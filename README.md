@@ -96,9 +96,16 @@ refresh from the move history, including after takebacks or reopening a game.
 
 Wukong validates moves, including checks, palace boundaries, facing generals,
 horse blocking, elephant eyes, river restrictions, and cannon screens.
-Stalemate is a loss. House rules draw on threefold repetition or 120 plies
-without a capture or pawn move; official perpetual-check/chase adjudication
-is not implemented. Takebacks are available only against the computer.
+Stalemate is a loss. On the third occurrence of a position (including the side
+to move), a player who gave check on every one of their moves between the last
+three occurrences loses for perpetual check, provided the other player did not
+also check perpetually. Other repetitions draw, including mutual perpetual
+check. Three consecutive checks alone are not a loss. This rule applies in all
+game modes and when replaying saved games.
+House rules also draw after 120 plies without a capture or pawn move;
+perpetual-check losses take precedence. Full tournament adjudication of
+perpetual chase and mixed check/chase is not implemented.
+Takebacks are available only against the computer.
 
 Vendored changes: ES module export, instance-local `hashKey` (upstream used an
 accidental global), and optional hash-table size. Rules-only instances allocate
