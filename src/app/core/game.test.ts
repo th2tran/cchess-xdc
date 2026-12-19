@@ -22,6 +22,27 @@ describe('Wukong rules integration', () => {
     expect(game.play('a0a5')).toBe(false);
     expect(game.lastMoveCaptured).toBe(false);
   });
+  it('records enemy captures per side and rebuilds them from history', () => {
+    const game = new Game();
+    expect(game.captured).toEqual({ red: [], black: [] });
+    expect(game.play('b2b9')).toBe(true);
+    expect(game.captured).toEqual({ red: [11], black: [] });
+    expect(game.play('h7h0')).toBe(true);
+    expect(game.captured).toEqual({ red: [11], black: [4] });
+    expect(game.play('a0a9')).toBe(false);
+    expect(game.captured).toEqual({ red: [11], black: [4] });
+    const restored = new Game();
+    for (const move of game.moves) expect(restored.play(move)).toBe(true);
+    expect(restored.captured).toEqual(game.captured);
+    const takenBack = new Game();
+    for (const move of game.moves.slice(0, -1)) expect(takenBack.play(move)).toBe(true);
+    expect(takenBack.captured).toEqual({ red: [11], black: [] });
+  });
+  it('retains duplicate captured piece types', () => {
+    const game = new Game('4k4/9/9/9/4p4/9/9/r8/N1N6/4K4 b - - 0 1');
+    for (const move of ['a2a1', 'e0d0', 'a1c1']) expect(game.play(move)).toBe(true);
+    expect(game.captured).toEqual({ red: [], black: [4, 4] });
+  });
   it('prevents facing generals and blocked horses', () => {
     const game = new Game('4k4/9/9/9/9/4R4/9/9/9/4K4 w - - 0 1');
     expect(game.legal).not.toContain('e4d4');

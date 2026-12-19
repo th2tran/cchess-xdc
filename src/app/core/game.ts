@@ -20,6 +20,7 @@ export const coordinate = (file: number, rank: number) => `${'abcdefghi'[file]}$
 export class Game {
   readonly engine: Wukong;
   moves: string[] = [];
+  readonly captured: Record<Side, number[]> = { red: [], black: [] };
   lastMoveCaptured = false;
   result: Side | 'draw' | null = null;
   perpetualCheckBy: Side | null = null;
@@ -46,9 +47,11 @@ export class Game {
     if (!move) return false;
     const side = this.turn;
     this.lastMoveCaptured = !!this.engine.getCaptureFlag(move.move);
+    const capturedPiece = this.engine.getPiece(square('abcdefghi'.indexOf(text[2]), 9 - Number(text[3])));
     this.engine.makeMove(move.move);
     this.engine.resetSearchPly();
     this.moves.push(text);
+    if (capturedPiece) this.captured[side].push(capturedPiece);
     this.checks.push({ side, check: this.check });
     const occurrences = this.recordPosition();
     this.updateResult();

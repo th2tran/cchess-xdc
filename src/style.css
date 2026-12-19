@@ -16,7 +16,7 @@ header{padding:10px 24px}
 main{padding:0 24px}
 nav{padding:8px 0;gap:6px}
 nav button{padding:8px 14px;font-size:12px}
-.game-layout{grid-template-columns:minmax(0,min(600px,calc((100dvh - 245px) * 0.90566))) minmax(260px,360px);gap:24px;justify-content:center}
+.game-layout{grid-template-columns:minmax(0,min(600px,calc((100dvh - 245px - var(--captured-space,0px)) * 0.90566))) minmax(260px,360px);gap:24px;justify-content:center}
 .player-bar{padding:5px 3px;min-height:38px}
 .avatar{width:28px;height:28px}
 .game-panel{padding:20px;margin-top:38px}
@@ -45,7 +45,7 @@ dialog .moves{max-height:35dvh}
   header{padding:8px 16px}
   main{padding:0 12px}
   .game-layout{grid-template-columns:minmax(0,1fr);gap:8px}
-  .play-area{width:min(100%,max(220px,calc((100dvh - 365px) * 0.90566)));margin:auto}
+  .play-area{width:min(100%,max(calc(220px - var(--captured-space,0px) * 0.90566),calc((100dvh - 365px - var(--captured-space,0px)) * 0.90566)));margin:auto}
   .game-panel{margin:0;padding:12px}
   .game-panel .eyebrow{display:none}
   .game-panel h2{font-size:20px;margin:0 0 4px}

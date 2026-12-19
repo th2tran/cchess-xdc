@@ -1,7 +1,15 @@
-<div class="game-layout">
+@let topSide = flipped() ? 'red' : 'black';
+@let bottomSide = flipped() ? 'black' : 'red';
+<div class="game-layout" [style.--captured-space.px]="(game().captured.red.length ? 28 : 0) + (game().captured.black.length ? 28 : 0)">
   <section class="play-area">
     <div class="player-bar"><span class="avatar">{{ flipped() ? '帥' : '將' }}</span><strong>{{ flipped() ? redName() : blackName() }}</strong><span>{{ flipped() ? 'RED' : 'BLACK' }}</span></div>
+    @if (game().captured[topSide].length) {
+      <app-captured-pieces [pieces]="game().captured[topSide]" [side]="topSide" />
+    }
     <app-board [game]="game()" [selected]="selected()" [flipped]="flipped()" [hint]="hint()" (squareSelected)="squareSelected.emit($event)" />
+    @if (game().captured[bottomSide].length) {
+      <app-captured-pieces [pieces]="game().captured[bottomSide]" [side]="bottomSide" />
+    }
     <div class="player-bar"><span class="avatar red">{{ flipped() ? '將' : '帥' }}</span><strong>{{ flipped() ? blackName() : redName() }}</strong><span>{{ flipped() ? 'BLACK' : 'RED' }}</span></div>
   </section>
   <app-match-panel [game]="game()" [mode]="mode()" [side]="side()" [busy]="busy()" [pending]="pending()"

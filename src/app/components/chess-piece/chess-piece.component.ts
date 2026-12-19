@@ -1,6 +1,9 @@
 import { Component, input } from '@angular/core';
 import { type Side } from '../../core/game';
 
+export const pieceGlyphs = ['', '兵', '仕', '相', '馬', '炮', '車', '帥', '卒', '士', '象', '馬', '砲', '車', '將'];
+export const pieceNames = ['', 'Pawn', 'Advisor', 'Elephant', 'Horse', 'Cannon', 'Chariot', 'General', 'Pawn', 'Advisor', 'Elephant', 'Horse', 'Cannon', 'Chariot', 'General'];
+
 @Component({
   selector: 'app-chess-piece',
   standalone: true,

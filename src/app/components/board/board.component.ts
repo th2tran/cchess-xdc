@@ -1,9 +1,6 @@
 import { ChangeDetectionStrategy, Component, input, output } from '@angular/core';
 import { Game, coordinate, square } from '../../core/game';
-import { ChessPieceComponent } from '../chess-piece/chess-piece.component';
-
-const glyphs = ['', '兵', '仕', '相', '馬', '炮', '車', '帥', '卒', '士', '象', '馬', '砲', '車', '將'];
-const names = ['', 'Pawn', 'Advisor', 'Elephant', 'Horse', 'Cannon', 'Chariot', 'General', 'Pawn', 'Advisor', 'Elephant', 'Horse', 'Cannon', 'Chariot', 'General'];
+import { ChessPieceComponent, pieceGlyphs, pieceNames } from '../chess-piece/chess-piece.component';
 
 @Component({
   selector: 'app-board', standalone: true, templateUrl: './board.component.html',
@@ -66,10 +63,10 @@ export class BoardComponent {
       const piece = game.engine.getPiece(square(flipped ? 8 - f : f, flipped ? 9 - r : r));
       const color: 'red' | 'black' = piece > 7 ? 'black' : 'red', isLegal = legal.includes(coord);
       const hinted = this.hint().length === 4 && (this.hint().slice(0, 2) === coord || this.hint().slice(2) === coord);
-      return { coord, glyph: glyphs[piece], piece, legal: isLegal, last: !!last?.includes(coord),
+      return { coord, glyph: pieceGlyphs[piece], piece, legal: isLegal, last: !!last?.includes(coord),
         selected: coord === selected, hinted, color, left: (40 + f * 50) / 480 * 100,
         top: (40 + r * 50) / 530 * 100,
-        label: `${coord}${piece ? ` ${color} ${names[piece]}` : ' empty'}${isLegal ? ', legal destination' : ''}${hinted ? ', suggested move' : ''}` };
+        label: `${coord}${piece ? ` ${color} ${pieceNames[piece]}` : ' empty'}${isLegal ? ', legal destination' : ''}${hinted ? ', suggested move' : ''}` };
     });
   }
   fileLabel(f: number): string { return 'abcdefghi'[this.flipped() ? 8 - f : f]; }

@@ -93,6 +93,9 @@ takeback, difficulty change, new game, or mode change.
 The board shows each player's latest move as an arrow beneath the pieces:
 solid red for Red, dashed dark for Black. Paths follow board rotation and
 refresh from the move history, including after takebacks or reopening a game.
+Captured pieces appear beside each player's edge of the board: Red displays
+captured black pieces, and Black displays captured red pieces. The trays rotate
+with the board and update after takebacks, replays, or starting a new game.
 
 Wukong validates moves, including checks, palace boundaries, facing generals,
 horse blocking, elephant eyes, river restrictions, and cannon screens.

@@ -2,11 +2,12 @@ import { ChangeDetectionStrategy, Component, input, output } from '@angular/core
 import { Game, type Side } from '../../core/game';
 import { type Mode } from '../../core/network';
 import { BoardComponent } from '../board/board.component';
+import { CapturedPiecesComponent } from '../captured-pieces/captured-pieces.component';
 import { MatchPanelComponent, type GameAction } from '../match-panel/match-panel.component';
 
 @Component({
   selector: 'app-game-screen', standalone: true, templateUrl: './game-screen.component.html',
-  imports: [BoardComponent, MatchPanelComponent], changeDetection: ChangeDetectionStrategy.Default,
+  imports: [BoardComponent, CapturedPiecesComponent, MatchPanelComponent], changeDetection: ChangeDetectionStrategy.Default,
 })
 export class GameScreenComponent {
   readonly game = input.required<Game>();

@@ -75,6 +75,36 @@ test('computer play uses the worker, restores history, and remains usable on mob
   expect(errors).toEqual([]);
 });
 
+test('captured pieces follow each player, rotation, restoration and takeback', async ({ page }) => {
+  await page.addInitScript(() => {
+    if (!localStorage.getItem('xiangqi-solo')) {
+      localStorage.setItem('xiangqi-solo', JSON.stringify({
+        moves: ['b2b9', 'h7h0'], result: null, human: 'red', level: 'beginner',
+      }));
+    }
+  });
+  await page.setViewportSize({ width: 360, height: 640 });
+  await open(page);
+  const red = page.getByRole('group', { name: 'Pieces captured by Red', exact: true });
+  const black = page.getByRole('group', { name: 'Pieces captured by Black', exact: true });
+  await expect(red.getByRole('img', { name: 'black Horse' })).toBeVisible();
+  await expect(black.getByRole('img', { name: 'red Horse' })).toBeVisible();
+  await expect(red).toBeInViewport({ ratio: 1 });
+  await expect(black).toBeInViewport({ ratio: 1 });
+  await expect(page.getByRole('button', { name: 'Move hint', exact: true })).toBeInViewport({ ratio: 1 });
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  expect(await page.evaluate(() => document.documentElement.scrollHeight <= innerHeight)).toBe(true);
+  await expect(page.locator('.captured-pieces').first()).toHaveAttribute('aria-label', 'Pieces captured by Black');
+  await page.getByRole('button', { name: /Match options/ }).click();
+  await page.getByRole('button', { name: 'Flip board', exact: true }).click();
+  await expect(page.locator('.captured-pieces').first()).toHaveAttribute('aria-label', 'Pieces captured by Red');
+  await page.reload();
+  await expect(red.getByRole('img')).toHaveCount(1);
+  await expect(black.getByRole('img')).toHaveCount(1);
+  await page.getByRole('button', { name: 'Take back', exact: true }).click();
+  await expect(page.locator('.captured-pieces')).toHaveCount(0);
+});
+
 test('two browser tabs can play a duel and restore it', async ({ context, page }) => {
   const peer = await context.newPage();
   await monitorSounds(page); await monitorSounds(peer);
