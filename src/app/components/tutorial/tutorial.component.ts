@@ -23,7 +23,7 @@ interface TutorialStep {
   selector: 'app-tutorial',
   standalone: true,
   templateUrl: './tutorial.component.html',
-  styleUrl: './tutorial.component.css',
+  styleUrl: './tutorial.component.scss',
   imports: [GameScreenComponent],
 })
 export class TutorialComponent {

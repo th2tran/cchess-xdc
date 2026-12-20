@@ -17,7 +17,7 @@
             "webWorkerTsConfig": "tsconfig.worker.json",
             "outputPath": { "base": "build", "browser": "" },
             "assets": [{ "glob": "**/*", "input": "public", "output": "/" }],
-            "styles": ["src/style.css"],
+            "styles": ["src/style.scss"],
             "baseHref": "./"
           },
           "configurations": {
@@ -44,5 +44,10 @@
       }
     }
   },
-  "cli": { "analytics": false }
+  "cli": { "analytics": false },
+  "schematics": {
+    "@schematics/angular:component": {
+      "style": "scss"
+    }
+  }
 }

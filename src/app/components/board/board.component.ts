@@ -10,7 +10,7 @@ export interface BoardPiece {
 
 @Component({
   selector: 'app-board', standalone: true, templateUrl: './board.component.html',
-  styleUrl: './board.component.css', imports: [ChessPieceComponent],
+  styleUrl: './board.component.scss', imports: [ChessPieceComponent],
   changeDetection: ChangeDetectionStrategy.Default,
 })
 export class BoardComponent {
