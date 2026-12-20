@@ -147,6 +147,8 @@ var Engine = function(hashMb = 16) {
     // plies
     var searchPly = 0;
     var searchRootMoves = null;
+    var rootVariationMargin = 0;
+    var rootVariations = null;
     var gamePly = 0;
     
     
@@ -1493,7 +1495,11 @@ var Engine = function(hashMb = 16) {
             isSquareAttacked(kingSquare[side], side ^ 1) == 0
            ) { takeBack(); continue; }
         
-        if (movesSearched == 0) score = -negamax(-beta, -alpha, depth - 1, DO_NULL);
+        if (searchPly === 1 && rootVariations) {
+          let lowerBound = Math.max(-INFINITY, alpha - rootVariationMargin);
+          score = -negamax(-beta, -lowerBound, depth - 1, DO_NULL);
+          if (score > lowerBound) rootVariations.push({ move, score });
+        } else if (movesSearched == 0) score = -negamax(-beta, -alpha, depth - 1, DO_NULL);
         else {
           // LMR
           if(
@@ -1556,24 +1562,34 @@ var Engine = function(hashMb = 16) {
     }
     
     // search position for the best move
-    function searchPosition(depth, rootMoves) {
+    function searchPosition(depth, rootMoves, variationMargin = 0) {
       let start = Date.now();
       let score = 0;
       let lastBestMove = 0;
+      let completedVariations = [];
       
       clearSearch();
       searchRootMoves = rootMoves ? new Set(rootMoves) : null;
+      rootVariationMargin = variationMargin;
 
       // iterative deepening
       for (let currentDepth = 1; currentDepth <= depth; currentDepth++) {
         lastBestMove = pvTable[0];
         followPv = 1;
+        rootVariations = variationMargin > 0 ? [] : null;
         score = negamax(-INFINITY, INFINITY, currentDepth, DO_NULL);
         
         // stop searching if time is up
         if (timing.stopped == 1 || 
            ((Date.now() > timing.stopTime) &&
             timing.time != -1)) break;
+
+        if (rootVariations) {
+          completedVariations = rootVariations.filter(candidate =>
+            Math.abs(score) >= MATE_SCORE
+              ? candidate.score === score
+              : Math.abs(candidate.score) < MATE_SCORE && candidate.score > score - variationMargin);
+        }
         
         let info = '';
         
@@ -1626,6 +1642,9 @@ var Engine = function(hashMb = 16) {
       }
 
       let bestMove = (timing.stopped == 1) ? lastBestMove: pvTable[0];
+      if (completedVariations.length)
+        bestMove = completedVariations[Math.floor(Math.random() * completedVariations.length)].move;
+      rootVariations = null;
       console.log('bestmove ' + moveToString(bestMove));
       return bestMove;
     }
@@ -1719,7 +1738,7 @@ var Engine = function(hashMb = 16) {
       resetTimeControl: function() { resetTimeControl(); },
       setTimeControl: function(timeControl) { setTimeControl(timeControl); },
       getTimeControl: function() { return JSON.parse(JSON.stringify(timing))},
-      search: function(depth, rootMoves) { return searchPosition(depth, rootMoves) },
+      search: function(depth, rootMoves, variationMargin) { return searchPosition(depth, rootMoves, variationMargin) },
       
       // uci
       setHashSize: function(Mb) { setHashSize(Mb); },

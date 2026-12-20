@@ -207,6 +207,10 @@ difficulty. Computer moves still use the selected difficulty. Both squares are h
 is selected so you can click the destination to play it. Hints never play moves
 automatically; they are available only on your turn and clear after a move,
 takeback, difficulty change, new game, or mode change.
+Each hint randomly selects from moves evaluated within half a pawn of the best
+move at the last completed search depth. Forced mates are only mixed with moves
+having the same mate score, so repeated hints can vary without deliberately
+giving up a decisive advantage.
 
 Hints exclude checking moves that return to a previously seen position when
 every intervening move by that player was also a check. Wukong searches the
@@ -245,7 +249,8 @@ upstream license is in `vendor/LICENSE.wukong`.
 The quiet-ply counter also resets on pawn moves to implement the house rule
 consistently in both game adjudication and engine search.
 The engine also accepts a root-move allowlist so hint search can exclude
-perpetual-check continuations without altering normal computer searches.
+perpetual-check continuations, and can score near-best root moves for varied
+hints without altering normal computer searches.
 
 ## Network behavior
 

@@ -12,6 +12,6 @@ export interface Wukong {
   takeBack(): void;
   resetSearchPly(): void;
   setTimeControl(control: { timeSet: number; stopTime: number; stopped: number; time: number }): void;
-  search(depth: number, rootMoves?: number[]): number;
+  search(depth: number, rootMoves?: number[], variationMargin?: number): number;
 }
 export function Engine(hashMb?: number): Wukong;

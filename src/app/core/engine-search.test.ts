@@ -19,6 +19,7 @@ describe('perpetual-check-safe hints', () => {
     expect(game.perpetualCheckMoves).not.toContain(hint);
     const [depth, candidates] = search.mock.calls[0];
     expect(depth).toBe(6);
+    expect(search.mock.calls[0][2]).toBe(15);
     expect(candidates?.map(move => game.engine.moveToString(move))).not.toContain(continuation);
     expect(game.moves).toEqual(cycle);
     expect(game.result).toBeNull();
@@ -35,9 +36,13 @@ describe('perpetual-check-safe hints', () => {
     const game = new Game(undefined, 1);
     const exclusions = vi.spyOn(game, 'perpetualCheckMoves', 'get');
     const search = vi.spyOn(game.engine, 'search');
-    expect(game.legal).toContain(searchMove(game, 'beginner', 'move'));
-    expect(exclusions).not.toHaveBeenCalled();
-    expect(search).toHaveBeenCalledWith(1, undefined);
+    const random = vi.spyOn(Math, 'random');
+    try {
+      expect(game.legal).toContain(searchMove(game, 'beginner', 'move'));
+      expect(exclusions).not.toHaveBeenCalled();
+      expect(search).toHaveBeenCalledWith(1, undefined);
+      expect(random).not.toHaveBeenCalled();
+    } finally { random.mockRestore(); }
   });
   it('enforces root allowlists across iterative deepening and successive searches', () => {
     const game = new Game(undefined, 1);
@@ -49,10 +54,30 @@ describe('perpetual-check-safe hints', () => {
     }
     expect(game.moves).toEqual([]);
   });
-  it('keeps winning moves available when no checking cycle exists', () => {
+  it('varies between similarly scored allowed moves without changing the position', () => {
+    const game = new Game(undefined, 1);
+    const allowed = game.engine.generateLegalMoves()
+      .filter(({ move }) => ['a3a4', 'i3i4'].includes(game.engine.moveToString(move)))
+      .map(({ move }) => move);
+    expect(allowed).toHaveLength(2);
+    const random = vi.spyOn(Math, 'random');
+    try {
+      const hints = [0, 0.999].map(value => {
+        random.mockReturnValue(value);
+        game.engine.setTimeControl({ timeSet: 1, stopTime: Date.now() + 2000, stopped: 0, time: 2000 });
+        return game.engine.moveToString(game.engine.search(2, allowed, 15));
+      });
+      expect(new Set(hints)).toEqual(new Set(['a3a4', 'i3i4']));
+      expect(game.moves).toEqual([]);
+    } finally { random.mockRestore(); }
+  });
+  it.each([0, 0.999])('does not trade an immediate win for a worse hint (random=%s)', randomValue => {
     const game = new Game('4k4/3R1R3/4R4/9/9/9/9/9/9/3K5 w - - 0 1', 1);
-    const hint = searchMove(game, 'advanced', 'hint');
-    expect(game.play(hint)).toBe(true);
-    expect(game.result).toBe('red');
+    const random = vi.spyOn(Math, 'random').mockReturnValue(randomValue);
+    try {
+      const hint = searchMove(game, 'advanced', 'hint');
+      expect(game.play(hint)).toBe(true);
+      expect(game.result).toBe('red');
+    } finally { random.mockRestore(); }
   });
 });
