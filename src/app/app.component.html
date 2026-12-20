@@ -2,7 +2,7 @@
   <a class="brand" href="#"><span>將</span><div>Chinese Chess<small>THE ART OF XIANGQI</small></div></a>
   <div class="header-actions">
     @if (tutorialOpen) {
-      <button (click)="tutorialOpen = false">Exit tutorial</button>
+      <button (click)="closeTutorial()">Exit tutorial</button>
     } @else {
       <button (click)="openTutorial()">How to play</button>
     }
@@ -107,12 +107,13 @@
     @if (mode !== 'computer') {
       <app-network-lobby [mode]="mode" [rooms]="rooms" [room]="room" [matchId]="matchId"
         [player]="network.player" [pending]="!!network.pending || !ready" [demo]="network.demo"
+        [celebrating]="celebrating"
         (create)="createRoom($event)" (selectRoom)="chooseRoom($event)" (selectMatch)="chooseMatch($event)"
         (join)="joinRoom()" (start)="startRoom()" />
     }
   </ng-template>
   @if (tutorialOpen) {
-    <app-tutorial (close)="tutorialOpen = false" />
+    <app-tutorial (close)="closeTutorial()" />
   } @else if (game; as current) {
     <app-game-screen [game]="current" [mode]="mode" [side]="mySide" [redName]="redName" [blackName]="blackName"
       [flipped]="flipped" [selected]="selected" [busy]="busy" [pending]="!!network.pending"

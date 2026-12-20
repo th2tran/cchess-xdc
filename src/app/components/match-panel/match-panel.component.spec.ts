@@ -15,6 +15,25 @@ describe('MatchPanelComponent', () => {
     expect(buttons.some(b => b.textContent?.includes('Move hint'))).toBe(false);
     expect(fixture.nativeElement.textContent).toContain('Spectating');
   });
+  it('offers tournament lobby navigation to spectators without blocking pending updates', async () => {
+    const fixture = TestBed.createComponent(MatchPanelComponent);
+    fixture.componentRef.setInput('game', new Game());
+    fixture.componentRef.setInput('mode', 'tournament');
+    fixture.componentRef.setInput('pending', true);
+    const action = vi.fn(); fixture.componentInstance.action.subscribe(action);
+    await fixture.whenStable();
+    const button = Array.from<HTMLButtonElement>(fixture.nativeElement.querySelectorAll('button'))
+      .find(candidate => candidate.textContent?.trim() === 'Tournament lobby')!;
+    expect(button.disabled).toBe(false);
+    button.click();
+    expect(action).toHaveBeenCalledWith('tournament-lobby');
+    fixture.componentRef.setInput('mode', 'duel');
+    await fixture.whenStable();
+    expect(fixture.nativeElement.textContent).not.toContain('Tournament lobby');
+    fixture.componentRef.setInput('mode', 'computer');
+    await fixture.whenStable();
+    expect(fixture.nativeElement.textContent).not.toContain('Tournament lobby');
+  });
   it('shows move records, emits actions, and disables takebacks while thinking', async () => {
     const fixture = TestBed.createComponent(MatchPanelComponent);
     const game = new Game(); game.play('a3a4');

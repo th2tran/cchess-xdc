@@ -132,6 +132,81 @@ describe('MusicService', () => {
     music.ngOnDestroy();
   });
 
+  it('switches to looping victory music and restores the playlist, respecting mute', async () => {
+    const music = TestBed.inject(MusicService);
+    await music.unlock();
+    const context = MockAudioContext.instances[0];
+    music.setCelebrating(true);
+    expect(context.sources[0].stop).toHaveBeenCalledOnce();
+    await vi.waitFor(() => expect(context.sources).toHaveLength(2));
+    expect(fetch).toHaveBeenLastCalledWith('./sounds/tournament-victory.mp3');
+    expect(context.sources[1].loop).toBe(true);
+    music.setCelebrating(true);
+    expect(context.sources).toHaveLength(2);
+    music.toggle();
+    expect(context.sources[1].stop).toHaveBeenCalledOnce();
+    music.toggle();
+    await music.unlock();
+    expect(context.sources[2].loop).toBe(true);
+    expect(fetch).toHaveBeenCalledTimes(2);
+    music.setCelebrating(false);
+    await vi.waitFor(() => expect(context.sources).toHaveLength(4));
+    expect(context.sources[2].stop).toHaveBeenCalledOnce();
+    expect(context.sources[3].buffer).toBe(context.buffers[0]);
+    expect(context.sources[3].loop).toBe(false);
+    music.ngOnDestroy();
+  });
+
+  it('does not start victory music while muted and starts it after unmuting', async () => {
+    const music = TestBed.inject(MusicService);
+    music.toggle();
+    music.setCelebrating(true);
+    expect(MockAudioContext.instances).toHaveLength(0);
+    music.toggle();
+    await music.unlock();
+    expect(fetch).toHaveBeenCalledExactlyOnceWith('./sounds/tournament-victory.mp3');
+    expect(MockAudioContext.instances[0].sources[0].loop).toBe(true);
+    music.ngOnDestroy();
+  });
+
+  it('does not start a victory track that finishes loading after the celebration ends', async () => {
+    let finish!: () => void;
+    const pending = new Promise<void>(resolve => { finish = resolve; });
+    vi.stubGlobal('fetch', vi.fn(async (path: string) => {
+      if (path.endsWith('tournament-victory.mp3')) await pending;
+      return { ok: true, arrayBuffer: async () => new ArrayBuffer(1) };
+    }));
+    const music = TestBed.inject(MusicService);
+    await music.unlock();
+    const context = MockAudioContext.instances[0];
+    music.setCelebrating(true);
+    await vi.waitFor(() => expect(fetch).toHaveBeenCalledTimes(2));
+    music.setCelebrating(false);
+    await vi.waitFor(() => expect(context.sources).toHaveLength(2));
+    finish();
+    await vi.waitFor(() => expect(context.buffers).toHaveLength(2));
+    expect(context.sources).toHaveLength(2);
+    expect(context.sources[1].loop).toBe(false);
+    music.ngOnDestroy();
+  });
+
+  it('reports victory music failures and retries on interaction', async () => {
+    let fail = true;
+    vi.stubGlobal('fetch', vi.fn(async (path: string) =>
+      path.endsWith('tournament-victory.mp3') && fail
+        ? { ok: false, status: 404, arrayBuffer: async () => new ArrayBuffer(1) }
+        : { ok: true, arrayBuffer: async () => new ArrayBuffer(1) }));
+    const music = TestBed.inject(MusicService);
+    await music.unlock();
+    music.setCelebrating(true);
+    await vi.waitFor(() => expect(music.error()).toContain('Could not load tournament victory music: HTTP 404'));
+    fail = false;
+    await music.unlock();
+    expect(music.error()).toBe('');
+    expect(MockAudioContext.instances[0].sources[1].loop).toBe(true);
+    music.ngOnDestroy();
+  });
+
   it('does not start if muted while the recording is loading', async () => {
     let finish!: () => void;
     const pending = new Promise<void>(resolve => { finish = resolve; });

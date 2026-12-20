@@ -1,7 +1,7 @@
 import { chromium, test, expect, type Page } from '@playwright/test';
 import { readFileSync } from 'node:fs';
 
-declare global { interface Window { moveSoundStarts: number; musicStarts: number; musicStops: number; musicSources: AudioBufferSourceNode[] } }
+declare global { interface Window { moveSoundStarts: number; musicStarts: number; musicStops: number; musicSources: AudioBufferSourceNode[]; musicStoppedSources: AudioBufferSourceNode[] } }
 async function monitorSounds(page: Page) {
   await page.addInitScript(() => {
     window.moveSoundStarts = 0;
@@ -19,6 +19,7 @@ async function monitorMusic(page: Page) {
     window.musicStarts = 0;
     window.musicStops = 0;
     window.musicSources = [];
+    window.musicStoppedSources = [];
     const start = AudioBufferSourceNode.prototype.start;
     const stop = AudioBufferSourceNode.prototype.stop;
     AudioBufferSourceNode.prototype.start = function (when, offset, duration) {
@@ -26,7 +27,7 @@ async function monitorMusic(page: Page) {
       return start.call(this, when, offset, duration);
     };
     AudioBufferSourceNode.prototype.stop = function (when) {
-      if (this.buffer && this.buffer.duration >= 2) window.musicStops++;
+      if (this.buffer && this.buffer.duration >= 2) { window.musicStops++; window.musicStoppedSources.push(this); }
       return stop.call(this, when);
     };
   });
@@ -705,6 +706,35 @@ test('computer hints highlight a legal move without playing it and reset with th
   await expect(page.getByRole('button', { name: 'Move hint', exact: true })).toHaveCount(0);
 });
 
+test('creates tournament rooms by click and Enter without iframe form permission', async ({ page }) => {
+  await page.addInitScript(() => {
+    Object.assign(window, { webxdc: {
+      selfAddr: 'alice', selfName: 'Alice',
+      setUpdateListener: async () => {},
+      sendUpdate: () => {},
+      joinRealtimeChannel: () => ({ setListener: () => {}, send: () => {}, leave: () => {} }),
+    } });
+  });
+  await page.route('**/sandbox-host', route => route.fulfill({
+    contentType: 'text/html',
+    body: '<iframe title="App" sandbox="allow-scripts allow-same-origin" src="/" style="width:100%;height:900px"></iframe>',
+  }));
+  await page.goto('/sandbox-host');
+  const app = page.frameLocator('iframe');
+  await expect(app.getByText('Loading game and chat history…')).toHaveCount(0);
+  await app.getByRole('button', { name: 'Network tournament', exact: true }).click();
+  const title = app.getByLabel('Room name');
+  await app.getByRole('button', { name: 'Create tournament', exact: true }).click();
+  await expect(app.getByText('No rooms yet.', { exact: false })).toBeVisible();
+  await title.fill('Click Cup');
+  await app.getByRole('button', { name: 'Create tournament', exact: true }).click();
+  await expect(app.getByRole('button', { name: /Click Cup 1 players/ })).toHaveCount(1);
+  await title.fill('Keyboard Cup');
+  await title.press('Enter');
+  await expect(app.getByRole('button', { name: /Keyboard Cup 1 players/ })).toHaveCount(1);
+  await expect(app.getByRole('heading', { name: 'Keyboard Cup', exact: true })).toBeVisible();
+});
+
 test('three-player tournament schedules all pairs and updates standings', async ({ context, page }) => {
   const second = await context.newPage(), third = await context.newPage();
   for (const p of [page, second, third]) { await open(p); await mode(p, true); }
@@ -719,6 +749,90 @@ test('three-player tournament schedules all pairs and updates standings', async 
   await second.getByRole('button', { name: 'Resign', exact: true }).click();
   await expect(page.locator('tbody tr').first().locator('td').last()).toHaveText('1');
   await expect(third.locator('.room-list button').filter({ hasText: ' vs ' })).toHaveCount(3);
+});
+
+test('completing a two-player tournament returns both players to the tournament lobby', async ({ context, page }) => {
+  const second = await context.newPage();
+  for (const p of [page, second]) { await monitorMusic(p); await open(p); await mode(p, true); }
+  await create(page, 'Final Cup');
+  await join(second, 'Final Cup');
+  await expect(page.getByRole('button', { name: /Final Cup 2 players/ })).toBeVisible();
+  await page.getByRole('button', { name: 'Start', exact: true }).click();
+  await selectMatch(page);
+  await selectMatch(second);
+  const red = await page.getByText('You play red.', { exact: false }).count() ? page : second;
+  const black = red === page ? second : page;
+  await black.getByRole('button', { name: 'Tournament lobby' }).click();
+  const waitingMatch = black.getByRole('button').filter({ hasText: 'Your match' });
+  await expect(waitingMatch).not.toContainText('Your turn — opponent moved');
+  await move(red, 'a3', 'a4');
+  await expect(waitingMatch).toContainText('Your turn — opponent moved');
+  await selectMatch(black);
+  await move(black, 'a6', 'a5');
+  await expect(second.getByRole('button', { name: 'Match options (2)' })).toBeVisible();
+  await second.getByRole('button', { name: 'Tournament lobby' }).click();
+  await expect(second.locator('app-network-lobby')).toBeVisible();
+  await expect(second.getByRole('dialog', { name: 'Rooms & matches' })).toBeHidden();
+  await expect(second.getByRole('button', { name: /Final Cup 2 players/ })).toHaveClass(/chosen/);
+  await expect(second.getByRole('button').filter({ hasText: 'Your match' })).toContainText('Red to move');
+  if (second === red) {
+    await expect(second.getByRole('button').filter({ hasText: 'Your match' })).toContainText('Your turn — opponent moved');
+  } else {
+    await expect(second.getByRole('button').filter({ hasText: 'Your match' })).not.toContainText('Your turn — opponent moved');
+  }
+  await selectMatch(second);
+  await expect(second.getByRole('button', { name: 'Match options (2)' })).toBeVisible();
+  await expect(second.locator('[data-square="a5"]')).toHaveClass(/last/);
+  second.on('dialog', dialog => dialog.accept());
+  await second.getByRole('button', { name: /Match options/ }).click();
+  await second.getByRole('button', { name: 'Resign', exact: true }).click();
+  for (const p of [page, second]) {
+    const lobby = p.locator('app-network-lobby').filter({ hasText: 'Final standings' });
+    await expect(lobby).toBeVisible();
+    await expect(p.getByRole('dialog', { name: 'Rooms & matches' })).toBeHidden();
+    await expect(p.locator('.board')).toHaveCount(0);
+    await expect(lobby.getByText('Tournament complete')).toBeVisible();
+    await expect(lobby.locator('.tournament-fireworks')).toHaveCount(1);
+    await expect(lobby.locator('.tournament-fireworks')).toHaveCSS('pointer-events', 'none');
+    await expect.poll(() => p.evaluate(() => window.musicSources.some(source => source.loop))).toBe(true);
+    await expect(lobby.getByText(/Tournament winner:/)).toBeVisible();
+    await expect(lobby.locator('[aria-label="Tournament winner trophy"]')).toBeVisible();
+    await expect(lobby.locator('.turn-alert')).toHaveCount(0);
+    await expect(lobby.getByRole('button', { name: /Final Cup 2 players.*Complete/ })).toBeVisible();
+  }
+  await selectMatch(page);
+  await expect(page.locator('.board')).toBeVisible();
+  await expect(page.locator('.tournament-fireworks')).toHaveCount(0);
+  await expect.poll(() => page.evaluate(() => window.musicStoppedSources.some(source => source.loop))).toBe(true);
+  await expect.poll(() => page.evaluate(() => window.musicSources.at(-1)?.loop)).toBe(false);
+});
+
+test('opening the tournament tab discovers and joins an existing room without host history', async ({ context, page }) => {
+  async function mockHost(tab: Page, id: string, name: string) {
+    await tab.addInitScript(({ id, name }) => {
+      const channel = new BroadcastChannel('tournament-discovery-e2e');
+      Object.assign(window, { webxdc: {
+        selfAddr: id, selfName: name,
+        setUpdateListener: async () => {},
+        sendUpdate: () => {},
+        joinRealtimeChannel: () => ({
+          setListener: (listener: (bytes: Uint8Array) => void) => { channel.onmessage = event => listener(event.data); },
+          send: (bytes: Uint8Array) => channel.postMessage(bytes),
+          leave: () => channel.close(),
+        }),
+      } });
+    }, { id, name });
+  }
+  await mockHost(page, 'alice', 'Alice');
+  await open(page); await mode(page, true); await create(page, 'Discovery Cup');
+  await expect(page.getByRole('button', { name: /Discovery Cup 1 players/ })).toBeVisible();
+  const second = await context.newPage();
+  await mockHost(second, 'bob', 'Bob');
+  await open(second); await mode(second, true);
+  await expect(second.getByRole('button', { name: /Discovery Cup 1 players.*Open to join/ })).toBeVisible();
+  await join(second, 'Discovery Cup');
+  await expect(page.getByRole('button', { name: /Discovery Cup 2 players/ })).toBeVisible();
+  await expect(second.getByRole('button', { name: /Discovery Cup 2 players/ })).toBeVisible();
 });
 
 test('board and match actions fit common phone and desktop viewports', async ({ page }) => {

@@ -86,6 +86,98 @@ describe('network peer discovery', () => {
     bob.destroy();
   });
 
+  it.each([true, false])('discovers and joins host rooms with realtime=%s even without replayed history', async realtime => {
+    const updates = new Map<string, (update: { payload: unknown }) => void>();
+    const channels = new Map<string, (data: Uint8Array) => void>();
+    const host = (id: string, name: string): Webxdc => ({
+      selfAddr: id, selfName: name, sendUpdateInterval: 1000,
+      setUpdateListener: async listener => { updates.set(id, listener); },
+      sendUpdate: update => { for (const [peer, listener] of updates) if (peer !== id) listener(update); },
+      ...(realtime ? { joinRealtimeChannel: () => ({
+        setListener: listener => { channels.set(id, listener); },
+        send: data => { for (const [peer, listener] of channels) if (peer !== id) listener(data); },
+        leave: () => { channels.delete(id); },
+      }) } : {}),
+    });
+    window.webxdc = host('alice', 'Alice');
+    const alice = new Network(vi.fn(), vi.fn());
+    await alice.init();
+    alice.send({ type: 'create', room: 'waiting', kind: 'tournament', title: 'Waiting Cup' });
+    alice.send({ type: 'create', room: 'another', kind: 'tournament', title: 'Another Cup' });
+    alice.send({ type: 'create', room: 'started', kind: 'tournament', title: 'Started Cup' });
+    const join: Event = { type: 'join', id: 'join', clock: 10, room: 'started', player: { id: 'carol', name: 'Carol' } };
+    updates.get('alice')!({ payload: join });
+    alice.send({ type: 'start', room: 'started' });
+
+    window.webxdc = host('bob', 'Bob');
+    const bob = new Network(vi.fn(), vi.fn());
+    await bob.init();
+    expect(bob.rooms).toHaveLength(0);
+    bob.discoverTournaments();
+    if (!realtime) vi.advanceTimersByTime(15_000);
+    expect(bob.rooms.map(room => room.title).sort()).toEqual(['Another Cup', 'Waiting Cup']);
+    expect(bob.rooms.every(room => !room.started)).toBe(true);
+    bob.send({ type: 'join', room: 'waiting' });
+    expect(alice.rooms.find(room => room.id === 'waiting')?.players.map(player => player.id)).toEqual(['alice', 'bob']);
+    expect(bob.rooms.find(room => room.id === 'waiting')?.players.map(player => player.id)).toEqual(['alice', 'bob']);
+    alice.destroy();
+    bob.destroy();
+  });
+
+  it('ignores malformed and unsolicited room announcements', async () => {
+    let listener: ((data: Uint8Array) => void) | undefined;
+    const send = vi.fn(), report = vi.fn();
+    window.webxdc = {
+      selfAddr: 'alice', selfName: 'Alice', setUpdateListener: async () => {}, sendUpdate: vi.fn(),
+      joinRealtimeChannel: () => ({ setListener: callback => { listener = callback; }, send, leave: vi.fn() }),
+    };
+    const network = new Network(vi.fn(), report);
+    await network.init();
+    network.discoverTournaments();
+    const request = JSON.parse(new TextDecoder().decode(send.mock.calls.at(-1)![0])).tournamentDiscovery.id;
+    const create: Event = { type: 'create', id: 'create', clock: 1, room: 'r',
+      kind: 'tournament', title: 'Cup', player: { id: 'bob', name: 'Bob' } };
+    const response = { ...packet('presence'), tournamentDiscovery: { type: 'room', id: request, to: 'alice', events: [create] } };
+    listener!(bytes({ ...response, tournamentDiscovery: { ...response.tournamentDiscovery, id: 'unexpected' } }));
+    listener!(bytes({ ...response, tournamentDiscovery: { ...response.tournamentDiscovery, to: 'other' } }));
+    listener!(bytes({ ...response, tournamentDiscovery: { ...response.tournamentDiscovery, events: [{ ...create, player: { id: 'other', name: 'Other' } }] } }));
+    listener!(bytes({ ...response, tournamentDiscovery: { ...response.tournamentDiscovery, events: [create, { type: 'start' }] } }));
+    expect(network.rooms).toEqual([]);
+    listener!(bytes(response));
+    expect(network.rooms.map(room => room.title)).toEqual(['Cup']);
+    listener!(bytes(response));
+    expect(network.rooms).toHaveLength(1);
+    expect(report).not.toHaveBeenCalled();
+    network.destroy();
+  });
+
+  it('does not announce a room that starts while its fallback response is queued', async () => {
+    const listeners = new Map<string, (update: { payload: unknown }) => void>();
+    const host = (id: string, name: string): Webxdc => ({
+      selfAddr: id, selfName: name, sendUpdateInterval: 10_000,
+      setUpdateListener: async listener => { listeners.set(id, listener); },
+      sendUpdate: update => { for (const [peer, listener] of listeners) if (peer !== id) listener(update); },
+    });
+    const log = vi.fn<(message: string) => void>();
+    window.webxdc = host('alice', 'Alice');
+    const alice = new Network(vi.fn(), vi.fn(), log);
+    await alice.init();
+    alice.send({ type: 'create', room: 'r', kind: 'tournament', title: 'Cup' });
+    window.webxdc = host('bob', 'Bob');
+    const bob = new Network(vi.fn(), vi.fn());
+    await bob.init();
+    bob.discoverTournaments();
+    vi.advanceTimersByTime(10_000);
+    listeners.get('alice')!({ payload: { type: 'join', id: 'carol-join', clock: 10, room: 'r',
+      player: { id: 'carol', name: 'Carol' } } satisfies Event });
+    alice.send({ type: 'start', room: 'r' });
+    vi.advanceTimersByTime(30_000);
+    expect(bob.rooms).toEqual([]);
+    expect(log).toHaveBeenCalledWith('Tournament discovery response skipped: room is no longer open.');
+    alice.destroy();
+    bob.destroy();
+  });
+
   it.each([true, false])('allows consecutive player actions with realtime=%s', async realtime => {
     const sendUpdate = vi.fn((_update: { payload: Event | PresencePacket }) => {}), report = vi.fn();
     window.webxdc = {

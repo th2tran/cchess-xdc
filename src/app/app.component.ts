@@ -1,7 +1,7 @@
 import { NgTemplateOutlet } from '@angular/common';
 import { ChangeDetectionStrategy, ChangeDetectorRef, Component, ElementRef, HostListener, inject, ViewChild, type OnDestroy, type OnInit } from '@angular/core';
 import { Game, opposite, square, type Level, type Side } from './core/game';
-import { Network, type Event, type Invitation, type Match, type Mode, type Player, type Room } from './core/network';
+import { isRoomComplete, Network, type Event, type Invitation, type Match, type Mode, type Player, type Room } from './core/network';
 import { SoundService } from './core/sound.service';
 import { MusicService } from './core/music.service';
 import { DiagnosticsService, type LogLevel } from './core/diagnostics.service';
@@ -44,7 +44,11 @@ export class AppComponent implements OnInit, OnDestroy {
   error = '';
   ready = false;
   tutorialOpen = false;
+  celebratingRoomId = '';
+  private openingTutorial = false;
   private pendingTutorialResignation?: { id: string; roomId: string; matchId: string };
+  private completedTournamentRooms = new Set<string>();
+  private celebrationTimer?: ReturnType<typeof setTimeout>;
   private readonly dismissedInvitations = new Set<string>();
   private worker?: Worker;
   private requestId = 0;
@@ -57,6 +61,11 @@ export class AppComponent implements OnInit, OnDestroy {
   get match(): Match | undefined { return this.room?.matches.find(m => m.id === this.matchId); }
   get game(): Game | undefined { return this.mode === 'computer' ? this.local : this.match?.game; }
   get rooms(): Room[] { return this.network.rooms.filter(r => r.kind === this.mode); }
+  get celebrating(): boolean {
+    return this.mode === 'tournament' && !this.game && !this.tutorialOpen &&
+      !!this.roomId && this.roomId === this.celebratingRoomId;
+  }
+  private syncCelebrationMusic(): void { this.music.setCelebrating(this.celebrating); }
   get incomingInvitations(): Invitation[] {
     return this.network.invitations.filter(invite => invite.to.id === this.network.player.id &&
       invite.status === 'pending' && !this.dismissedInvitations.has(this.invitationKey(invite)));
@@ -85,6 +94,9 @@ export class AppComponent implements OnInit, OnDestroy {
   get blackName(): string { return this.mode === 'computer' ? this.human === 'black' ? 'You' : 'Wukong' : this.match?.black.name ?? ''; }
   private render(): void { this.changeDetector.markForCheck(); }
   private networkChanged(event?: Event): void {
+    const completedRooms = new Set(this.network.rooms.filter(room => room.kind === 'tournament' && isRoomComplete(room)).map(room => room.id));
+    const tournamentJustCompleted = !!event && completedRooms.has(this.roomId) && !this.completedTournamentRooms.has(this.roomId);
+    this.completedTournamentRooms = completedRooms;
     if (event) this.diagnostics.log('verbose', `Network event received: type=${event.type}.`);
     if (event?.type === 'invite' || event?.type === 'respond') {
       this.diagnostics.log('info', `Network invitation UI update: type=${event.type}, ready=${this.ready}, mode=${this.mode}, activeGame=${!!this.game}.`);
@@ -118,6 +130,23 @@ export class AppComponent implements OnInit, OnDestroy {
     if (this.ready && this.mode !== 'computer' && event?.type === 'move' && match?.id === event.match && match.head === event.id) {
       this.playSound(match.game.lastMoveCaptured, !!match.game.checkmatedSide);
     }
+    if (this.ready && this.mode === 'tournament' && tournamentJustCompleted &&
+        !this.tutorialOpen && !this.openingTutorial && !this.pendingTutorialResignation) {
+      if (this.game) {
+        const dialog = this.lobbyDialog?.nativeElement;
+        if (dialog?.open) dialog.close();
+        this.chooseRoom(this.roomId);
+      }
+      this.celebratingRoomId = this.roomId;
+      clearTimeout(this.celebrationTimer);
+      this.celebrationTimer = setTimeout(() => {
+        this.celebratingRoomId = '';
+        this.celebrationTimer = undefined;
+        this.syncCelebrationMusic();
+        this.render();
+      }, 30_000);
+    }
+    this.syncCelebrationMusic();
     this.render();
   }
   private reportSound(error: unknown): void {
@@ -224,6 +253,8 @@ export class AppComponent implements OnInit, OnDestroy {
     this.unlockSound();
     this.tutorialOpen = false; this.pendingTutorialResignation = undefined;
     this.stopEngine(); this.mode = mode; this.selected = ''; this.roomId = ''; this.matchId = '';
+    this.syncCelebrationMusic();
+    if (mode === 'tournament' && this.ready) this.attempt(() => this.network.discoverTournaments());
     this.render(); this.think();
   }
   setLevel(value: Level): void {
@@ -279,20 +310,27 @@ export class AppComponent implements OnInit, OnDestroy {
       else this.network.send({ type: 'resign', room: this.roomId, match: this.matchId, parent: this.match!.head });
     });
   }
-  chooseRoom(id: string): void { this.pendingTutorialResignation = undefined; this.roomId = id; this.matchId = ''; this.selected = ''; }
+  chooseRoom(id: string): void {
+    this.pendingTutorialResignation = undefined; this.roomId = id; this.matchId = ''; this.selected = '';
+    this.syncCelebrationMusic();
+  }
   chooseMatch(id: string): void {
     this.unlockSound();
     this.pendingTutorialResignation = undefined;
     this.lobbyDialog?.nativeElement.close();
     this.matchId = id; this.selected = ''; this.flipped = this.mySide !== 'red';
+    this.syncCelebrationMusic();
   }
   createRoom(title: string): void {
+    this.diagnostics.log('info', `Tournament creation requested: mode=${this.mode}, ready=${this.ready}, pending=${!!this.network.pending}, titleLength=${title.trim().length}.`);
     this.attempt(() => {
       if (this.mode !== 'tournament') throw new Error('Invite an available peer to start a 1-on-1 match.');
       if (!title.trim()) throw new Error('Enter a room name.');
       const id = crypto.randomUUID();
       this.network.send({ type: 'create', room: id, kind: 'tournament', title: title.trim() });
       this.roomId = id; this.matchId = '';
+      this.syncCelebrationMusic();
+      this.diagnostics.log('info', 'Tournament create action dispatched; room selected.');
     });
   }
   invitePeer(peer: Player): void {
@@ -318,12 +356,14 @@ export class AppComponent implements OnInit, OnDestroy {
       case 'retry': this.think(); break;
       case 'hint': this.requestHint(); break;
       case 'tutorial': this.openTutorial(); break;
+      case 'tournament-lobby': if (this.mode === 'tournament') this.chooseRoom(this.roomId); break;
     }
   }
   openTutorial(): void {
     const game = this.game, side = this.mySide;
     if (!game || game.result || !side) {
       this.tutorialOpen = true;
+      this.syncCelebrationMusic();
       return;
     }
     if (this.mode !== 'computer' && this.network.pending) {
@@ -346,7 +386,10 @@ export class AppComponent implements OnInit, OnDestroy {
         const match = this.match;
         if (!match) throw new Error('The match is no longer available.');
         const roomId = this.roomId, matchId = this.matchId;
-        const id = this.network.send({ type: 'resign', room: roomId, match: matchId, parent: match.head });
+        this.openingTutorial = true;
+        let id: string;
+        try { id = this.network.send({ type: 'resign', room: roomId, match: matchId, parent: match.head }); }
+        finally { this.openingTutorial = false; }
         const updated = this.network.rooms.find(room => room.id === roomId)?.matches.find(m => m.id === matchId);
         if (updated?.head === id) {
           this.selected = '';
@@ -358,7 +401,10 @@ export class AppComponent implements OnInit, OnDestroy {
         }
       }
     });
+    this.syncCelebrationMusic();
   }
+
+  closeTutorial(): void { this.tutorialOpen = false; this.syncCelebrationMusic(); }
 
   async ngOnInit(): Promise<void> {
     try { this.diagnostics.initialize(); }
@@ -404,7 +450,10 @@ export class AppComponent implements OnInit, OnDestroy {
     }
     this.diagnostics.log('info', 'App initialization complete.');
     this.ready = true; this.render();
+    if (this.mode === 'tournament' && !this.error) this.attempt(() => this.network.discoverTournaments());
     if (!this.error) this.think();
   }
-  ngOnDestroy(): void { this.stopEngine(); this.network.destroy(); }
+  ngOnDestroy(): void {
+    clearTimeout(this.celebrationTimer); this.music.setCelebrating(false, false); this.stopEngine(); this.network.destroy();
+  }
 }

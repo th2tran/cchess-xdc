@@ -11,6 +11,9 @@ https://creativecommons.org/publicdomain/zero/1.0/
 celebration.mp3 is "Victory" by Musheran, released under CC0 1.0:
 https://opengameart.org/content/victory-6
 
+tournament-victory.mp3 is "Triumphant" by Emma_MA, released under CC0 1.0:
+https://opengameart.org/content/triumphant
+
 Background music is from OpenGameArt and released under CC0 1.0:
 https://creativecommons.org/publicdomain/zero/1.0/
 

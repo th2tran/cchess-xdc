@@ -41,6 +41,16 @@ describe('computer move hints', () => {
   });
   afterEach(() => vi.unstubAllGlobals());
 
+  it('requests tournament rooms when the tournament tab is selected', async () => {
+    const app = await createApp('red');
+    const discover = vi.spyOn(app.network, 'discoverTournaments').mockImplementation(() => {});
+    app.selectMode('duel');
+    expect(discover).not.toHaveBeenCalled();
+    app.selectMode('tournament');
+    expect(discover).toHaveBeenCalledOnce();
+    app.selectMode('tournament');
+    expect(discover).toHaveBeenCalledTimes(2);
+  });
   it.each(['beginner', 'intermediate', 'advanced'] as const)('uses Advanced hints with %s opponents without changing their difficulty', async level => {
     const app = await createApp('red');
     app.setLevel(level);
@@ -135,6 +145,90 @@ describe('computer move hints', () => {
     app['networkChanged']();
     app['networkChanged']({ ...event, id: 'ignored' });
     expect(app.sound.play).toHaveBeenCalledTimes(1);
+  });
+  it('returns to the selected tournament lobby when another match completes it', async () => {
+    const app = await createApp('red');
+    const red = { id: 'red', name: 'Red' }, black = { id: 'black', name: 'Black' };
+    const first = new Game(), last = new Game();
+    first.result = 'red';
+    app.mode = 'tournament'; app.roomId = 'room'; app.matchId = 'first';
+    app.network.rooms = [{ id: 'room', title: 'Cup', kind: 'tournament', host: red.id,
+      players: [red, black], started: true, matches: [
+        { id: 'first', red, black, game: first, head: 'previous' },
+        { id: 'last', red, black, game: last, head: 'start' },
+      ] }];
+    const dialog = app['lobbyDialog']!.nativeElement;
+    const show = vi.spyOn(dialog, 'showModal');
+    app['networkChanged']();
+    expect(show).not.toHaveBeenCalled();
+    expect(app.matchId).toBe('first');
+    dialog.showModal();
+    last.result = 'black';
+    app['networkChanged']({ id: 'resign', clock: 2, player: red, type: 'resign', room: 'room',
+      match: 'last', parent: 'start' });
+    expect(dialog.open).toBe(false);
+    expect(show).toHaveBeenCalledOnce();
+    expect(app.roomId).toBe('room');
+    expect(app.matchId).toBe('');
+    expect(app.game).toBeUndefined();
+    expect(app.celebratingRoomId).toBe('room');
+    app.matchId = 'first';
+    app['networkChanged']();
+    expect(show).toHaveBeenCalledOnce();
+    expect(app.matchId).toBe('first');
+  });
+  it('celebrates a tournament completed while viewing its lobby for exactly 30 seconds', async () => {
+    const app = await createApp('red');
+    const celebrationMusic = vi.spyOn(app.music, 'setCelebrating').mockImplementation(() => {});
+    const red = { id: 'red', name: 'Red' }, black = { id: 'black', name: 'Black' }, game = new Game();
+    app.mode = 'tournament'; app.roomId = 'room';
+    app.network.rooms = [{ id: 'room', title: 'Cup', kind: 'tournament', host: red.id,
+      players: [red, black], started: true, matches: [{ id: 'match', red, black, game, head: 'start' }] }];
+    const event: Event = { id: 'resign', clock: 2, player: red, type: 'resign', room: 'room',
+      match: 'match', parent: 'start' };
+    vi.useFakeTimers();
+    try {
+      app['networkChanged']();
+      expect(app.celebratingRoomId).toBe('');
+      game.result = 'black';
+      app['networkChanged'](event);
+      expect(app.celebratingRoomId).toBe('room');
+      expect(celebrationMusic).toHaveBeenLastCalledWith(true);
+      app.chooseMatch('match');
+      expect(celebrationMusic).toHaveBeenLastCalledWith(false);
+      app.chooseRoom('room');
+      expect(celebrationMusic).toHaveBeenLastCalledWith(true);
+      app.openTutorial();
+      expect(celebrationMusic).toHaveBeenLastCalledWith(false);
+      app.closeTutorial();
+      expect(celebrationMusic).toHaveBeenLastCalledWith(true);
+      vi.advanceTimersByTime(29_999);
+      app['networkChanged'](event);
+      expect(app.celebratingRoomId).toBe('room');
+      vi.advanceTimersByTime(1);
+      expect(app.celebratingRoomId).toBe('');
+      expect(celebrationMusic).toHaveBeenLastCalledWith(false);
+    } finally { vi.useRealTimers(); }
+  });
+  it('does not open tournament standings over a tutorial entered by resignation', async () => {
+    const app = await createApp('red');
+    const red = app.network.player, black = { id: 'black', name: 'Black' }, game = new Game();
+    app.mode = 'tournament'; app.roomId = 'room'; app.matchId = 'match';
+    app.network.rooms = [{ id: 'room', title: 'Cup', kind: 'tournament', host: red.id,
+      players: [red, black], started: true, matches: [{ id: 'match', red, black, game, head: 'start' }] }];
+    const show = vi.spyOn(app['lobbyDialog']!.nativeElement, 'showModal');
+    vi.stubGlobal('confirm', vi.fn(() => true));
+    vi.spyOn(app.network, 'send').mockImplementation(() => {
+      game.result = 'black';
+      app.network.rooms[0].matches[0].head = 'resign';
+      app['networkChanged']({ id: 'resign', clock: 2, player: red, type: 'resign', room: 'room',
+        match: 'match', parent: 'start' });
+      return 'resign';
+    });
+    app.openTutorial();
+    expect(app.tutorialOpen).toBe(true);
+    expect(show).not.toHaveBeenCalled();
+    expect(app.matchId).toBe('match');
   });
 
   describe('default computer side', () => {

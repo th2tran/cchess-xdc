@@ -18,6 +18,9 @@ export interface Room {
   id: string; title: string; kind: 'duel' | 'tournament'; host: string;
   players: Player[]; started: boolean; matches: Match[];
 }
+export function isRoomComplete(room?: Room): boolean {
+  return !!room?.matches.length && room.matches.every(match => !!match.game.result);
+}
 export interface Invitation {
   id: string; room: string; from: Player; to: Player; status: 'pending' | 'accepted' | 'declined';
 }
@@ -175,6 +178,9 @@ export class Network {
   private presenceFailure = false;
   private presenceTimer?: ReturnType<typeof setTimeout>;
   private queuedPresence?: PresencePacket;
+  private readonly queuedDiscovery: PresencePacket[] = [];
+  private sendingPresence = false;
+  private discoveryRequest?: string;
   private pendingTimer?: ReturnType<typeof setTimeout>;
   private available = false;
   private host = window.webxdc;
@@ -242,29 +248,84 @@ export class Network {
     this.log(`Ready: realtime=${this.realtime}, replayedEvents=${this.events.size}, pending=${diagnosticId(this.pending)}.`);
   }
   private sendPresence(packet: PresencePacket): void {
+    const discovery = packet.tournamentDiscovery;
+    if (discovery?.type === 'room') {
+      const create = discovery.events.find(event => event.type === 'create');
+      const room = this.rooms.find(candidate => candidate.id === create?.room);
+      if (!room || room.host !== this.player.id || room.started || room.players.length >= 8) {
+        this.log('Tournament discovery response skipped: room is no longer open.');
+        return;
+      }
+      const state = replay([...this.events.values()]);
+      const events = [...this.events.values()].filter(event => event.room === room.id &&
+        (event.type === 'create' || event.type === 'join') && !state.ignored.has(event.id));
+      packet = { ...packet, tournamentDiscovery: { ...discovery, events } };
+    }
+    if (discovery) packet = { ...packet, ts: Date.now() };
     try {
       if (this.realtimeChannel) this.realtimeChannel.send(new TextEncoder().encode(JSON.stringify(packet)));
       else if (this.demo) this.channel?.postMessage(packet);
-      else if (this.host && (this.pending || Date.now() < this.nextPresenceSend)) {
-        this.queuedPresence = packet;
+      else if (this.host && (this.pending || this.sendingPresence || Date.now() < this.nextPresenceSend)) {
+        if (packet.tournamentDiscovery) this.queuedDiscovery.push(packet);
+        else this.queuedPresence = packet;
         if (!this.presenceTimer && this.available) {
           this.log(`Presence queued: type=${packet.type}, pending=${diagnosticId(this.pending)}, waitMs=${Math.max(0, this.nextPresenceSend - Date.now())}.`);
-          this.presenceTimer = setTimeout(() => {
-            this.presenceTimer = undefined;
-            const queued = this.queuedPresence;
-            this.queuedPresence = undefined;
-            if (queued && this.available) this.sendPresence(queued);
-          }, Math.max(1000, this.nextPresenceSend - Date.now()));
+          this.schedulePresence();
         }
         return;
       } else if (this.host) {
         this.log(`Presence sent via host: type=${packet.type}.`);
-        const result = this.host.sendUpdate({ payload: packet }, '');
         this.nextPresenceSend = Date.now() + (this.host.sendUpdateInterval ?? 10000);
+        this.sendingPresence = true;
+        let result: void | Promise<void>;
+        try { result = this.host.sendUpdate({ payload: packet }, ''); }
+        finally { this.sendingPresence = false; }
         if (result) void result.catch(error => this.reportPresenceFailure(error));
       }
       this.presenceFailure = false;
     } catch (error) { this.reportPresenceFailure(error); }
+  }
+  private schedulePresence(): void {
+    this.presenceTimer = setTimeout(() => {
+      this.presenceTimer = undefined;
+      const queued = this.queuedDiscovery.shift() ?? this.queuedPresence;
+      if (queued === this.queuedPresence) this.queuedPresence = undefined;
+      if (queued && this.available) this.sendPresence(queued);
+      if (this.available && (this.queuedDiscovery.length || this.queuedPresence) && !this.presenceTimer) this.schedulePresence();
+    }, Math.max(1000, this.nextPresenceSend - Date.now()));
+  }
+  discoverTournaments(): void {
+    if (!this.available || !this.presence) throw new Error('Networking is unavailable. Reopen the app after checking your chat connection.');
+    this.discoveryRequest = crypto.randomUUID();
+    this.log('Tournament discovery requested.');
+    this.presence.requestTournaments(this.discoveryRequest);
+  }
+  private receiveTournamentDiscovery(packet: PresencePacket, source: 'realtime' | 'update' | 'local' | 'discovery'): void {
+    const discovery = packet.tournamentDiscovery;
+    if (!discovery || packet.from === this.player.id || !text(discovery.id) ||
+        (source === 'update' && Math.abs(Date.now() - packet.ts) > 300_000)) return;
+    if (discovery.type === 'request' && packet.type === 'hello') {
+      const state = replay([...this.events.values()]);
+      const rooms = state.rooms.filter(room => room.kind === 'tournament' && room.host === this.player.id &&
+        !room.started && room.players.length < 8);
+      this.log(`Tournament discovery request received: openRooms=${rooms.length}.`);
+      for (const room of rooms) {
+        const events = [...this.events.values()].filter(event => event.room === room.id &&
+          (event.type === 'create' || event.type === 'join') && !state.ignored.has(event.id));
+        this.presence?.announceTournament(discovery.id, packet.from, events);
+      }
+    } else if (discovery.type === 'room' && packet.type === 'presence' &&
+        discovery.id === this.discoveryRequest && discovery.to === this.player.id &&
+        Array.isArray(discovery.events) && discovery.events.length > 0 && discovery.events.length <= 8 &&
+        discovery.events.every(isEvent)) {
+      const creates = discovery.events.filter(event => event.type === 'create');
+      const create = creates[0];
+      if (creates.length !== 1 || create.type !== 'create' || create.kind !== 'tournament' ||
+          create.player.id !== packet.from || discovery.events.some(event =>
+            event.room !== create.room || (event.type !== 'create' && event.type !== 'join'))) return;
+      this.log(`Tournament discovery response received: events=${discovery.events.length}.`);
+      for (const event of discovery.events) this.receive(event, 'discovery');
+    }
   }
   private reportPresenceFailure(error: unknown): void {
     if (!this.presenceFailure) this.report(`Peer announcement failed: ${error instanceof Error ? error.message : String(error)}`);
@@ -341,14 +402,17 @@ export class Network {
     this.presence?.stop();
     clearTimeout(this.presenceTimer);
     this.queuedPresence = undefined;
+    this.queuedDiscovery.length = 0;
+    this.discoveryRequest = undefined;
     this.realtimeChannel?.leave();
     this.channel?.close();
     clearTimeout(this.pendingTimer);
   }
-  private receive(payload: unknown, source: 'realtime' | 'update' | 'local'): void {
+  private receive(payload: unknown, source: 'realtime' | 'update' | 'local' | 'discovery'): void {
     if (isPresencePacket(payload)) {
       if (!this.available && payload.type === 'presence' && Date.now() - payload.ts < 75_000) this.replayedPresence.push(payload);
       else this.presence?.receive(payload);
+      if (this.available) this.receiveTournamentDiscovery(payload, source);
       return;
     }
     if (!isEvent(payload)) {

@@ -1,4 +1,8 @@
-import { type Player } from './network';
+import { type Event, type Player } from './network';
+
+export type TournamentDiscovery =
+  | { type: 'request'; id: string }
+  | { type: 'room'; id: string; to: string; events: Event[] };
 
 export interface PresencePacket {
   app: 'cchess-xdc/1';
@@ -8,6 +12,7 @@ export interface PresencePacket {
   name: string;
   session: string;
   ts: number;
+  tournamentDiscovery?: TournamentDiscovery;
 }
 
 export function isPresencePacket(value: unknown): value is PresencePacket {
@@ -66,11 +71,20 @@ export class Presence {
     this.peers = [];
   }
 
+  requestTournaments(id: string): void {
+    this.announce('hello', { type: 'request', id });
+  }
+
+  announceTournament(id: string, to: string, events: Event[]): void {
+    this.announce('presence', { type: 'room', id, to, events });
+  }
+
   private get timeout(): number { return this.realtime ? 12_000 : 75_000; }
 
-  private announce(type: PresencePacket['type']): void {
+  private announce(type: PresencePacket['type'], tournamentDiscovery?: TournamentDiscovery): void {
     this.send({ app: 'cchess-xdc/1', type, id: crypto.randomUUID(), from: this.player.id,
-      name: this.player.name, session: this.session, ts: Date.now() });
+      name: this.player.name, session: this.session, ts: Date.now(),
+      ...(tournamentDiscovery ? { tournamentDiscovery } : {}) });
   }
 
   private refresh(): void {

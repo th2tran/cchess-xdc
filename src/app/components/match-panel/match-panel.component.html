@@ -7,6 +7,9 @@
       <button (click)="action.emit('undo')" [disabled]="!game().moves.length || busy()">Take back</button>
       @if (!busy() && !game().result && game().turn !== side()) { <button (click)="action.emit('retry')">Retry engine</button> }
     }
+    @if (mode() === 'tournament') {
+      <button (click)="action.emit('tournament-lobby')">Tournament lobby</button>
+    }
     <button (click)="recordDialog.showModal()">Match options <span>({{ game().moves.length }})</span></button>
   </div>
   @if (mode() === 'computer' && hint()) {

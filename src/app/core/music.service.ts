@@ -11,6 +11,7 @@ const PLAYLIST = [
   './sounds/background_7.mp3',
   './sounds/background_8.mp3',
 ] as const;
+const TOURNAMENT_VICTORY = './sounds/tournament-victory.mp3';
 
 @Injectable({ providedIn: 'root' })
 export class MusicService implements OnDestroy {
@@ -21,7 +22,11 @@ export class MusicService implements OnDestroy {
   private output?: GainNode;
   private buffer?: AudioBuffer;
   private loading?: Promise<AudioBuffer>;
+  private victoryBuffer?: AudioBuffer;
+  private victoryLoading?: Promise<AudioBuffer>;
   private source?: AudioBufferSourceNode;
+  private celebrating = false;
+  private generation = 0;
   private track = 0;
   private remainingTracks = PLAYLIST.map((_, index) => index).slice(1);
   private destroyed = false;
@@ -40,6 +45,7 @@ export class MusicService implements OnDestroy {
     const enabled = !this.enabled();
     localStorage.setItem('xiangqi-music', enabled ? 'on' : 'off');
     this.enabled.set(enabled);
+    this.generation++;
     this.diagnostics.log('info', `Music ${enabled ? 'enabled' : 'muted'}.`);
     if (!enabled) { this.error.set(''); this.stop(); }
   }
@@ -49,7 +55,24 @@ export class MusicService implements OnDestroy {
     await this.start();
   }
 
+  setCelebrating(celebrating: boolean, resume = true): void {
+    if (this.celebrating === celebrating || this.destroyed) return;
+    this.celebrating = celebrating;
+    this.generation++;
+    this.stop();
+    const generation = this.generation;
+    if (resume && this.enabled()) void this.start().catch(error => this.reportError(error, generation));
+  }
+
   private async start(): Promise<void> {
+    const generation = this.generation;
+    try { await this.startCurrent(generation); }
+    catch (error) {
+      if (generation === this.generation && this.enabled() && !this.destroyed) throw error;
+    }
+  }
+
+  private async startCurrent(generation: number): Promise<void> {
     if (typeof AudioContext === 'undefined') throw new Error('This browser does not support Web Audio.');
     if (!this.context) {
       this.context = new AudioContext();
@@ -67,10 +90,23 @@ export class MusicService implements OnDestroy {
       await context.resume();
       this.diagnostics.log('info', `Music audio resume completed: state=${context.state}.`);
     }
-    if (!this.enabled() || this.destroyed) return;
+    if (generation !== this.generation || !this.enabled() || this.destroyed) return;
     if (context.state !== 'running') throw new Error('The audio context could not be started.');
     if (this.source) return;
-    if (!this.buffer) {
+    const celebrating = this.celebrating;
+    let buffer: AudioBuffer;
+    if (celebrating) {
+      this.victoryLoading ??= (async () => {
+        const response = await fetch(TOURNAMENT_VICTORY);
+        if (!response.ok) throw new Error(`Could not load tournament victory music: HTTP ${response.status}`);
+        return context.decodeAudioData(await response.arrayBuffer());
+      })().catch(error => {
+        this.victoryLoading = undefined;
+        throw error;
+      });
+      this.victoryBuffer ??= await this.victoryLoading;
+      buffer = this.victoryBuffer;
+    } else {
       this.loading ??= (async () => {
         const response = await fetch(PLAYLIST[this.track]);
         if (!response.ok) throw new Error(`Could not load background music: HTTP ${response.status}`);
@@ -79,18 +115,21 @@ export class MusicService implements OnDestroy {
         this.loading = undefined;
         throw error;
       });
-      this.buffer = await this.loading;
+      this.buffer ??= await this.loading;
+      buffer = this.buffer;
     }
-    if (!this.enabled() || this.destroyed || this.source) return;
+    if (generation !== this.generation || !this.enabled() || this.destroyed || this.source) return;
     if (context.state !== 'running') throw new Error('The audio context could not be started.');
     const source = context.createBufferSource();
-    source.buffer = this.buffer;
+    source.buffer = buffer;
+    source.loop = celebrating;
     source.connect(this.output);
     source.onended = () => {
       if (this.source !== source) return;
       this.source = undefined;
       source.onended = null;
       source.disconnect();
+      if (celebrating) return;
       this.buffer = undefined;
       this.loading = undefined;
       if (!this.enabled() || this.destroyed) return;
@@ -98,17 +137,21 @@ export class MusicService implements OnDestroy {
       const choices = this.remainingTracks.filter(index => index !== this.track);
       this.track = choices[Math.floor(Math.random() * choices.length)];
       this.remainingTracks.splice(this.remainingTracks.indexOf(this.track), 1);
-      void this.start().catch(error => {
-        if (!this.enabled() || this.destroyed) return;
-        const message = `Music unavailable: ${error instanceof Error ? error.message : String(error)}`;
-        this.error.set(message);
-        this.diagnostics.log('error', message);
-      });
+      void this.start().catch(error => this.reportError(error, generation));
     };
     source.start();
     this.source = source;
     this.error.set('');
-    this.diagnostics.log('info', `Music track started: track=${this.track + 1}/${PLAYLIST.length}, state=${context.state}.`);
+    this.diagnostics.log('info', celebrating
+      ? `Tournament victory music started: state=${context.state}.`
+      : `Music track started: track=${this.track + 1}/${PLAYLIST.length}, state=${context.state}.`);
+  }
+
+  private reportError(error: unknown, generation: number): void {
+    if (generation !== this.generation || !this.enabled() || this.destroyed) return;
+    const message = `Music unavailable: ${error instanceof Error ? error.message : String(error)}`;
+    this.error.set(message);
+    this.diagnostics.log('error', message);
   }
 
   private stop(): void {

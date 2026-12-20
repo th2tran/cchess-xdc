@@ -27,7 +27,16 @@ so either side faces the bottom.
   the match. Tap or click a player to open the invitation option on touch and
   keyboard devices.
 - **Network tournament**: create a round-robin room for 2–8 players. The lobby
-  lists standings and individual matches.
+  lists standings and individual matches. When your opponent has moved, the
+  match is highlighted with **Your turn — opponent moved** until you respond.
+  Once every match has a result, it
+  returns players viewing a match to the tournament lobby, displays fireworks
+  with celebratory music for 30 seconds, announces the winner,
+  and shows final rankings with a trophy beside each
+  first-place player. Equal points share a rank; ties for first produce joint
+  winners. Opening the tournament tab also asks online room hosts in the same
+  app message to announce their open rooms. Discovery requires both peers to
+  run a version that supports it; existing chat history remains available.
 
 The header offers **Game settings** and, for network games,
 **Rooms & matches**. In Game settings you can change computer difficulty and
@@ -120,6 +129,8 @@ schedule one game per pair; participants can play their games concurrently.
 Win: 1 point, draw: ½ point, loss: 0. Ties share the same score; no tiebreaker.
 Game settings and match options (including the move record and rules) open in dialogs. During a network match,
 use **Rooms & matches** to return to the lobby or choose another match.
+In a tournament match, **Tournament lobby** returns directly to the full room view
+without ending the match.
 
 Move sounds are synthesized locally with Web Audio: a short knock for a move
 and a double knock for a capture. **Game settings → Sound on/off** saves
@@ -134,7 +145,9 @@ The eight bundled background tracks play in shuffled cycles, without immediate r
 Playback starts when the app opens if autoplay is allowed, or on the first
 interaction otherwise. **Game settings → Music on/off** controls it independently
 of move sounds and saves the preference on this device. The tracks are packaged
-with the app and do not require a network connection.
+with the app and do not require a network connection. During tournament
+fireworks, victory music temporarily replaces the background playlist and
+respects the same music setting.
 
 **Game settings → Diagnostic log** records app, game, network, and audio
 events to help troubleshoot problems. Each logging level can be enabled or
@@ -142,6 +155,10 @@ disabled independently and the selections are saved on this device. Entries
 at disabled levels are not recorded; existing entries at those levels are
 hidden until re-enabled. Entries stay in memory only, can be selected or
 cleared, and disappear when the app closes. Review the log before sharing it.
+For tournament creation problems, enable **info**, **warning**, and **error**
+and capture the log after clicking **Create tournament**. Traces distinguish
+button or keyboard actions, input validation failures, and network
+dispatch without recording the room name.
 For 1-on-1 problems, enable the **info** level on both devices and capture the
 logs after reproducing the issue. Event traces include random event IDs,
 delivery sources, host update serials, and confirmation outcomes; they omit peer

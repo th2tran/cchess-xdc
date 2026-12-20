@@ -1,4 +1,10 @@
-<div class="network-layout">
+<div class="network-layout" [class.celebrating]="celebrating()">
+  @if (celebrating()) {
+    <div class="tournament-fireworks" aria-hidden="true">
+      <span></span><span></span><span></span><span></span><span></span><span></span>
+      <i></i><i></i><i></i><i></i><i></i><i></i>
+    </div>
+  }
   <section class="panel lobby">
     <p class="eyebrow">{{ mode() === 'duel' ? 'A FRIEND ACROSS THE RIVER' : 'EVERY PLAYER. EVERY MATCH.' }}</p>
     <h2>{{ mode() === 'duel' ? 'Network 1-on-1' : 'Round-robin tournament' }}</h2>
@@ -7,15 +13,16 @@
       <p>Invite a connected peer from the panel above.</p>
       <h3>Matches</h3>
     } @else {
-      <form (submit)="$event.preventDefault(); create.emit(title.value)">
-        <label>Room name<input #title maxlength="80" placeholder="Chinese Chess Cup" required></label>
-        <button class="primary" [disabled]="pending()">Create tournament</button>
+      <form (submit)="$event.preventDefault()">
+        <label>Room name<input #title maxlength="80" placeholder="Chinese Chess Cup" required
+          (invalid)="logInvalidTitle(title)" (keydown.enter)="createTournamentOnEnter($event, title)"></label>
+        <button type="button" class="primary" [disabled]="pending()" (click)="createTournament(title, 'button')">Create tournament</button>
       </form>
     }
     <div class="room-list">
-      @for (r of rooms(); track r.id) {
+      @for (r of listedRooms; track r.id) {
         <button (click)="selectRoom.emit(r.id)" [class.chosen]="r.id === room()?.id">
-          <strong>{{ r.title }}</strong><span>{{ r.players.length }} players · {{ r.started ? 'In progress' : 'Open lobby' }}</span>
+          <strong>{{ r.title }}</strong><span>{{ r.players.length }} players · {{ r.kind === 'tournament' && isComplete(r) ? 'Complete' : r.started ? 'In progress' : r.players.length >= 8 ? 'Lobby full' : 'Open to join' }}</span>
         </button>
       } @empty { <p class="empty">{{ mode() === 'duel' ? 'No matches yet.' : 'No rooms yet. Create one and invite your chat.' }}</p> }
     </div>
@@ -31,15 +38,40 @@
           <button class="primary" (click)="start.emit()" [disabled]="r.host !== player().id || r.players.length < 2 || pending()">Start</button>
         </div>
       } @else {
+        @if (r.kind === 'tournament' && complete) {
+          <div class="tournament-result" role="status">
+            <h3>Tournament complete</h3>
+            <p><strong>{{ winners.length === 1 ? 'Tournament winner' : 'Joint tournament winners' }}: {{ winnerNames }}</strong></p>
+            <p>Equal points share a rank.</p>
+          </div>
+        }
         <h3>{{ complete ? 'Final standings' : 'Standings' }}</h3>
-        <table><thead><tr><th>Player</th><th>Played</th><th>Points</th></tr></thead>
-          <tbody>@for (s of scores; track s.player.id) { <tr><td>{{ s.player.name }}</td><td>{{ s.played }}</td><td>{{ s.points }}</td></tr> }</tbody>
+        <table><thead><tr>@if (r.kind === 'tournament' && complete) { <th scope="col">Rank</th> }<th>Player</th><th>Played</th><th>Points</th></tr></thead>
+          <tbody>@for (s of scores; track s.player.id) {
+            <tr [class.tournament-winner]="r.kind === 'tournament' && complete && s.rank === 1">
+              @if (r.kind === 'tournament' && complete) { <td>{{ s.rank }}</td> }
+              <td>
+                {{ s.player.name }}
+                @if (r.kind === 'tournament' && complete && s.rank === 1) {
+                  <svg class="tournament-trophy" viewBox="0 0 24 24" role="img" aria-label="Tournament winner trophy">
+                    <path d="M7 3h10v5a5 5 0 0 1-10 0V3Z" fill="currentColor"/>
+                    <path d="M7 4H3v3a4 4 0 0 0 4 4m10-7h4v3a4 4 0 0 1-4 4M12 13v5m-4 3h8m-7-3h6v3H9Z" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+                  </svg>
+                }
+              </td>
+              <td>{{ s.played }}</td><td>{{ s.points }}</td>
+            </tr>
+          }</tbody>
         </table>
         <h3>Matches</h3>
         <div class="room-list">
           @for (m of r.matches; track m.id) {
-            <button (click)="selectMatch.emit(m.id)" [class.chosen]="m.id === matchId()">
+            <button (click)="selectMatch.emit(m.id)" [class.chosen]="m.id === matchId()"
+              [class.turn-needed]="r.kind === 'tournament' && isWaitingForMyMove(m)">
               <strong>{{ m.red.name }} vs {{ m.black.name }}</strong><span>{{ status(m.game) }} · {{ isParticipant(m) ? 'Your match' : 'Watch' }}</span>
+              @if (r.kind === 'tournament' && isWaitingForMyMove(m)) {
+                <span class="turn-alert">Your turn — opponent moved</span>
+              }
             </button>
           }
         </div>
