@@ -1,5 +1,5 @@
 <app-game-screen [game]="game" [redName]="'Red'" [blackName]="'Black'" [flipped]="true"
-  [selected]="selected" [tutorialPosition]="pieceMap" [tutorialSource]="source"
+  [selected]="selected" [hint]="hint" [tutorialPosition]="pieceMap"
   [tutorialDestinations]="destinations" (squareSelected)="selectSquare($event)">
   <aside class="panel game-panel tutorial-panel" aria-labelledby="tutorial-title">
     <div class="tutorial-heading">
@@ -24,8 +24,20 @@
       @if (step.practice) {
         <div class="tutorial-practice" [class.complete]="practiceComplete" role="status">
           <strong>{{ practiceComplete ? 'Practice complete' : step.practice }}</strong>
-          <span>{{ practiceComplete ? 'Nice move. Continue to the next lesson.' : 'Select the source, then the highlighted destination.' }}</span>
+          @if (practiceComplete) {
+            <span>{{ step.challenge?.explanation ?? 'Nice move. Continue to the next lesson.' }}</span>
+          } @else if (feedback) {
+            <span>{{ feedback }}</span>
+          } @else {
+            <span>{{ step.challenge ? 'Select a red piece, then its destination.' : 'Select the piece to see its legal moves, then choose the destination named above.' }}</span>
+          }
         </div>
+        @if (step.challenge && !practiceComplete) {
+          <button class="tutorial-hint" (click)="hintVisible = true" [disabled]="hintVisible">Show hint</button>
+          @if (hintVisible) {
+            <p class="tutorial-hint-text">{{ step.challenge.hint }}</p>
+          }
+        }
       }
     </section>
 

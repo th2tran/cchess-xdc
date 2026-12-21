@@ -43,7 +43,9 @@ The header offers **Game settings** and, for network games,
 side or toggle move sounds on/off.
 
 Select **How to play** in the header or match options for a guided tutorial on
-the game board. Opening it during an unfinished game asks for confirmation:
+the game board, including hands-on piece movement and four best-move challenges
+with optional hints. Select a piece to highlight its legal moves, then choose the
+move requested by the exercise. Opening it during an unfinished game asks for confirmation:
 continuing ends the computer game or resigns your current network match. Network
 resignation must be confirmed by the chat before the tutorial opens. Spectating
 a match does not resign it.

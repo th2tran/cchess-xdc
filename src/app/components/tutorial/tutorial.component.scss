@@ -3,7 +3,7 @@
 .tutorial-heading .eyebrow { margin: 0 0 6px; }
 .tutorial-heading h2 { margin: 0; }
 .tutorial-close { flex: 0 0 auto; font-size: 22px; line-height: 1; padding: 5px 10px; }
-.tutorial-progress { display: grid; grid-template-columns: repeat(8, 1fr); gap: 6px; margin: 18px 0; }
+.tutorial-progress { display: grid; grid-template-columns: repeat(auto-fit, minmax(12px, 1fr)); gap: 6px; margin: 18px 0; }
 .tutorial-progress span { height: 4px; border-radius: 4px; background: #4a5f4c; }
 .tutorial-progress span.done, .tutorial-progress span.current { background: #dcb77d; }
 .tutorial-copy > p:not(.eyebrow) { color: #bac5b6; margin: 10px 0; }
@@ -11,4 +11,6 @@
 .tutorial-practice.complete { border-color: #87aa72; background: #35543d; }
 .tutorial-practice strong { color: #f1dda9; font-size: 13px; }
 .tutorial-practice span { color: #bac8b4; font-size: 12px; line-height: 1.4; }
+.tutorial-hint { margin-top: 10px; }
+.tutorial-hint-text { color: #bac8b4; font-size: 12px; line-height: 1.4; }
 .tutorial-actions { display: flex; justify-content: space-between; gap: 10px; margin-top: 18px; padding-top: 14px; border-top: 1px solid #415441; }
