@@ -25,6 +25,7 @@ export class MusicService implements OnDestroy {
   private victoryBuffer?: AudioBuffer;
   private victoryLoading?: Promise<AudioBuffer>;
   private source?: AudioBufferSourceNode;
+  private matchActive = false;
   private celebrating = false;
   private generation = 0;
   private track = 0;
@@ -51,8 +52,18 @@ export class MusicService implements OnDestroy {
   }
 
   async unlock(): Promise<void> {
-    if (!this.enabled() || this.destroyed) return;
+    if (!this.enabled() || this.destroyed || (!this.matchActive && !this.celebrating)) return;
     await this.start();
+  }
+
+  setMatchActive(active: boolean): void {
+    if (this.matchActive === active || this.destroyed) return;
+    this.matchActive = active;
+    if (this.celebrating) return;
+    this.generation++;
+    this.stop();
+    const generation = this.generation;
+    if (active && this.enabled()) void this.start().catch(error => this.reportError(error, generation));
   }
 
   setCelebrating(celebrating: boolean, resume = true): void {
@@ -61,7 +72,9 @@ export class MusicService implements OnDestroy {
     this.generation++;
     this.stop();
     const generation = this.generation;
-    if (resume && this.enabled()) void this.start().catch(error => this.reportError(error, generation));
+    if (resume && this.enabled() && (this.matchActive || celebrating)) {
+      void this.start().catch(error => this.reportError(error, generation));
+    }
   }
 
   private async start(): Promise<void> {
@@ -90,7 +103,8 @@ export class MusicService implements OnDestroy {
       await context.resume();
       this.diagnostics.log('info', `Music audio resume completed: state=${context.state}.`);
     }
-    if (generation !== this.generation || !this.enabled() || this.destroyed) return;
+    if (generation !== this.generation || !this.enabled() || this.destroyed ||
+        (!this.matchActive && !this.celebrating)) return;
     if (context.state !== 'running') throw new Error('The audio context could not be started.');
     if (this.source) return;
     const celebrating = this.celebrating;
@@ -118,7 +132,8 @@ export class MusicService implements OnDestroy {
       this.buffer ??= await this.loading;
       buffer = this.buffer;
     }
-    if (generation !== this.generation || !this.enabled() || this.destroyed || this.source) return;
+    if (generation !== this.generation || !this.enabled() || this.destroyed || this.source ||
+        (!this.matchActive && !this.celebrating)) return;
     if (context.state !== 'running') throw new Error('The audio context could not be started.');
     const source = context.createBufferSource();
     source.buffer = buffer;
@@ -132,7 +147,7 @@ export class MusicService implements OnDestroy {
       if (celebrating) return;
       this.buffer = undefined;
       this.loading = undefined;
-      if (!this.enabled() || this.destroyed) return;
+      if (!this.enabled() || this.destroyed || !this.matchActive) return;
       if (!this.remainingTracks.length) this.remainingTracks = PLAYLIST.map((_, index) => index);
       const choices = this.remainingTracks.filter(index => index !== this.track);
       this.track = choices[Math.floor(Math.random() * choices.length)];

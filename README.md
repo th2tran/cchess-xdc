@@ -154,13 +154,12 @@ match play sounds. No external audio files or network requests are needed.
 Game settings is available in every mode; opponent difficulty and side choices
 are shown only when playing against the computer.
 
-The eight bundled background tracks play in shuffled cycles, without immediate repeats.
-Playback starts when the app opens if autoplay is allowed, or on the first
-interaction otherwise. **Game settings → Music on/off** controls it independently
-of move sounds and saves the preference on this device. The tracks are packaged
-with the app and do not require a network connection. During tournament
-fireworks, victory music temporarily replaces the background playlist and
-respects the same music setting.
+The eight bundled background tracks play in shuffled cycles, without immediate repeats,
+and only during an active match. **Game settings → Music on/off** controls it
+independently of move sounds and saves the preference on this device. The tracks
+are packaged with the app and do not require a network connection. During
+tournament fireworks, victory music temporarily replaces the background playlist
+and respects the same music setting.
 
 **Game settings → Diagnostic log** records app, game, network, and audio
 events to help troubleshoot problems. Each logging level can be enabled or

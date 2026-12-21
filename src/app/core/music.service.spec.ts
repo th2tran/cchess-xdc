@@ -61,6 +61,9 @@ describe('MusicService', () => {
     const music = TestBed.inject(MusicService);
     music.initialize();
     expect(MockAudioContext.instances).toHaveLength(0);
+    await music.unlock();
+    expect(MockAudioContext.instances).toHaveLength(0);
+    music.setMatchActive(true);
     await Promise.all([music.unlock(), music.unlock()]);
     const context = MockAudioContext.instances[0];
     expect(context.sources).toHaveLength(1);
@@ -86,6 +89,24 @@ describe('MusicService', () => {
     expect(context.close).toHaveBeenCalledOnce();
   });
 
+  it('stops background music when a match ends and does not resume until the next match', async () => {
+    const music = TestBed.inject(MusicService);
+    await music.unlock();
+    expect(MockAudioContext.instances).toHaveLength(0);
+
+    music.setMatchActive(true);
+    const context = MockAudioContext.instances[0];
+    await vi.waitFor(() => expect(context.sources).toHaveLength(1));
+    music.setMatchActive(false);
+    expect(context.sources[0].stop).toHaveBeenCalledOnce();
+    await music.unlock();
+    expect(context.sources).toHaveLength(1);
+
+    music.setMatchActive(true);
+    await vi.waitFor(() => expect(context.sources).toHaveLength(2));
+    music.ngOnDestroy();
+  });
+
   it('shuffles all eight tracks and avoids repeats between cycles', async () => {
     vi.spyOn(Math, 'random').mockReturnValue(0.999);
     const paths = [
@@ -97,6 +118,7 @@ describe('MusicService', () => {
       './sounds/background_1.mp3', './sounds/background_8.mp3',
     ];
     const music = TestBed.inject(MusicService);
+    music.setMatchActive(true);
     await music.unlock();
     const context = MockAudioContext.instances[0];
     for (let index = 0; index < paths.length; index++) {
@@ -119,6 +141,7 @@ describe('MusicService', () => {
         ? { ok: false, status: 404, arrayBuffer: async () => new ArrayBuffer(1) }
         : { ok: true, arrayBuffer: async () => new ArrayBuffer(1) }));
     const music = TestBed.inject(MusicService);
+    music.setMatchActive(true);
     await music.unlock();
     const context = MockAudioContext.instances[0];
     context.sources[0].onended?.();
@@ -134,6 +157,7 @@ describe('MusicService', () => {
 
   it('switches to looping victory music and restores the playlist, respecting mute', async () => {
     const music = TestBed.inject(MusicService);
+    music.setMatchActive(true);
     await music.unlock();
     const context = MockAudioContext.instances[0];
     music.setCelebrating(true);
@@ -177,6 +201,7 @@ describe('MusicService', () => {
       return { ok: true, arrayBuffer: async () => new ArrayBuffer(1) };
     }));
     const music = TestBed.inject(MusicService);
+    music.setMatchActive(true);
     await music.unlock();
     const context = MockAudioContext.instances[0];
     music.setCelebrating(true);
@@ -197,6 +222,7 @@ describe('MusicService', () => {
         ? { ok: false, status: 404, arrayBuffer: async () => new ArrayBuffer(1) }
         : { ok: true, arrayBuffer: async () => new ArrayBuffer(1) }));
     const music = TestBed.inject(MusicService);
+    music.setMatchActive(true);
     await music.unlock();
     music.setCelebrating(true);
     await vi.waitFor(() => expect(music.error()).toContain('Could not load tournament victory music: HTTP 404'));
@@ -215,6 +241,7 @@ describe('MusicService', () => {
       return { ok: true, arrayBuffer: async () => new ArrayBuffer(1) };
     }));
     const music = TestBed.inject(MusicService);
+    music.setMatchActive(true);
     const starting = music.unlock();
     await vi.waitFor(() => expect(fetch).toHaveBeenCalledOnce());
     music.toggle();
@@ -230,6 +257,7 @@ describe('MusicService', () => {
   it('reports a failed recording load and retries on the next unlock', async () => {
     vi.stubGlobal('fetch', vi.fn(async () => ({ ok: false, status: 404 })));
     const music = TestBed.inject(MusicService);
+    music.setMatchActive(true);
     await expect(music.unlock()).rejects.toThrow('HTTP 404');
     await expect(music.unlock()).rejects.toThrow('HTTP 404');
     expect(fetch).toHaveBeenCalledTimes(2);
@@ -238,6 +266,7 @@ describe('MusicService', () => {
   it('does not start if muted while audio is resuming', async () => {
     MockAudioContext.holdResume = true;
     const music = TestBed.inject(MusicService);
+    music.setMatchActive(true);
     const starting = music.unlock();
     music.toggle();
     MockAudioContext.finishResume!();
@@ -248,14 +277,13 @@ describe('MusicService', () => {
   it('retries a pending autoplay resume on interaction without creating duplicate loops', async () => {
     MockAudioContext.holdResume = true;
     const music = TestBed.inject(MusicService);
-    const autoplay = music.unlock();
+    music.setMatchActive(true);
     const context = MockAudioContext.instances[0];
     vi.spyOn(context, 'resume').mockImplementation(async () => {
       MockAudioContext.finishResume!();
       context.state = 'running';
     });
-    const interaction = music.unlock();
-    await Promise.all([autoplay, interaction]);
+    await Promise.all([music.unlock(), music.unlock()]);
     expect(context.resume).toHaveBeenCalledTimes(2);
     expect(context.sources).toHaveLength(1);
     expect(context.sources[0].start).toHaveBeenCalledOnce();
@@ -267,6 +295,7 @@ describe('MusicService', () => {
     music.initialize();
     await music.unlock();
     expect(MockAudioContext.instances).toHaveLength(0);
+    music.setMatchActive(true);
     music.toggle();
     vi.stubGlobal('AudioContext', undefined);
     await expect(music.unlock()).rejects.toThrow('does not support Web Audio');

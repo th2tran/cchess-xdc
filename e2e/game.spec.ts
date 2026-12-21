@@ -39,7 +39,7 @@ test('diagnostic levels persist independently while log entries do not', async (
   await page.getByText('Diagnostic log', { exact: true }).click();
   const log = page.getByLabel('Diagnostic entries');
   await expect(log).toHaveValue(/App started: version=/);
-  await expect(log).toHaveValue(/Music audio context created:/);
+  await expect(log).not.toHaveValue(/Music audio context created:/);
   await page.getByLabel('info', { exact: true }).uncheck();
   await expect(log).not.toHaveValue(/App started: version=/);
   await page.getByRole('button', { name: 'Clear log' }).click();
@@ -53,7 +53,7 @@ test('diagnostic levels persist independently while log entries do not', async (
   await expect(log).not.toHaveValue(/App started: version=/);
 });
 
-test('starts music on launch when autoplay is allowed and respects a saved mute preference', async ({ baseURL }) => {
+test('starts music during a match and respects a saved mute preference', async ({ baseURL }) => {
   const browser = await chromium.launch({
     executablePath: process.env.CHROME_PATH || '/usr/bin/google-chrome',
     args: ['--autoplay-policy=no-user-gesture-required'],
@@ -62,6 +62,8 @@ test('starts music on launch when autoplay is allowed and respects a saved mute 
     const page = await browser.newPage({ baseURL });
     await monitorMusic(page);
     await open(page);
+    expect(await page.evaluate(() => window.musicStarts)).toBe(0);
+    await startComputer(page);
     await expect.poll(() => page.evaluate(() => window.musicStarts)).toBe(1);
     await page.getByRole('button', { name: 'Game settings' }).click();
     await page.getByRole('button', { name: 'Mute background music' }).click();
@@ -73,16 +75,26 @@ test('starts music on launch when autoplay is allowed and respects a saved mute 
   }
 });
 
-test('background music plays across screens and has an independent saved mute control', async ({ page }) => {
+test('background music stops outside an active match and has an independent saved mute control', async ({ page }) => {
   await monitorMusic(page);
   await open(page);
   expect(await page.evaluate(() => window.musicStarts)).toBe(0);
   await page.getByRole('button', { name: 'Game settings' }).click();
+  expect(await page.evaluate(() => window.musicStarts)).toBe(0);
+  await page.getByRole('button', { name: 'Close game settings' }).click();
+  await page.getByRole('button', { name: 'Tutorial', exact: true }).click();
+  await expect(page.locator('app-tutorial')).toBeVisible();
+  expect(await page.evaluate(() => window.musicStarts)).toBe(0);
+  await page.getByRole('button', { name: 'Exit tutorial' }).click();
+  await startComputer(page);
   await expect.poll(() => page.evaluate(() => window.musicStarts)).toBe(1);
+  await page.getByRole('button', { name: 'Game settings' }).click();
   await page.getByRole('button', { name: 'Mute move sounds' }).click();
   await expect(page.getByRole('button', { name: 'Enable move sounds' })).toBeVisible();
   await page.getByRole('button', { name: 'Close game settings' }).click();
-  await mode(page);
+  await page.getByRole('button', { name: 'Network 1-on-1', exact: true }).click();
+  await expect.poll(() => page.evaluate(() => window.musicStops)).toBe(1);
+  expect(await page.evaluate(() => window.musicStarts)).toBe(1);
   await page.getByRole('button', { name: 'How to play', exact: true }).click();
   await expect(page.locator('app-tutorial')).toBeVisible();
   expect(await page.evaluate(() => window.musicStarts)).toBe(1);
@@ -91,7 +103,7 @@ test('background music plays across screens and has an independent saved mute co
   await page.getByRole('button', { name: 'Mute background music' }).click();
   expect(await page.evaluate(() => window.musicStops)).toBe(1);
   await page.getByRole('button', { name: 'Enable background music' }).click();
-  await expect.poll(() => page.evaluate(() => window.musicStarts)).toBe(2);
+  expect(await page.evaluate(() => window.musicStarts)).toBe(1);
   await expect(page.getByRole('button', { name: 'Enable move sounds' })).toBeVisible();
   await page.getByRole('button', { name: 'Mute background music' }).click();
   await page.getByRole('button', { name: 'Close game settings' }).click();
@@ -101,13 +113,14 @@ test('background music plays across screens and has an independent saved mute co
   await expect(page.getByRole('button', { name: 'Enable move sounds' })).toBeVisible();
   expect(await page.evaluate(() => window.musicStarts)).toBe(0);
   await page.getByRole('button', { name: 'Enable background music' }).click();
-  await expect.poll(() => page.evaluate(() => window.musicStarts)).toBe(1);
+  expect(await page.evaluate(() => window.musicStarts)).toBe(0);
 });
 
 test('playlist reports a failed transition and retries the next track', async ({ page }) => {
   await page.route('**/sounds/background_2.mp3', route => route.fulfill({ status: 404 }));
   await monitorMusic(page);
   await open(page);
+  await startComputer(page);
   await page.getByRole('button', { name: 'Game settings' }).click();
   await expect.poll(() => page.evaluate(() => window.musicStarts)).toBe(1);
   await page.evaluate(() => { Math.random = () => 0; window.musicSources[0].stop(); });
@@ -831,7 +844,7 @@ test('completing a two-player tournament returns both players to the tournament 
   await expect(page.locator('.board')).toBeVisible();
   await expect(page.locator('.tournament-fireworks')).toHaveCount(0);
   await expect.poll(() => page.evaluate(() => window.musicStoppedSources.some(source => source.loop))).toBe(true);
-  await expect.poll(() => page.evaluate(() => window.musicSources.at(-1)?.loop)).toBe(false);
+  expect(await page.evaluate(() => window.musicStarts)).toBe(2);
 });
 
 test('opening the tournament tab discovers and joins an existing room without host history', async ({ context, page }) => {

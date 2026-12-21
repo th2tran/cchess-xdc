@@ -69,7 +69,11 @@ export class AppComponent implements OnInit, OnDestroy {
     return this.mode === 'tournament' && !this.game && !this.tutorialOpen &&
       !!this.roomId && this.roomId === this.celebratingRoomId;
   }
-  private syncCelebrationMusic(): void { this.music.setCelebrating(this.celebrating); }
+  private syncCelebrationMusic(): void {
+    const game = this.game;
+    this.music.setMatchActive(!!game && !game.result && !this.tutorialOpen);
+    this.music.setCelebrating(this.celebrating);
+  }
   get incomingInvitations(): Invitation[] {
     return this.network.invitations.filter(invite => invite.to.id === this.network.player.id &&
       invite.status === 'pending' && !this.dismissedInvitations.has(this.invitationKey(invite)));
@@ -194,6 +198,7 @@ export class AppComponent implements OnInit, OnDestroy {
     this.diagnostics.log('verbose', `Computer game move played: capture=${this.local.lastMoveCaptured}.`);
     this.hint = '';
     this.playSound(this.local.lastMoveCaptured, !!this.local.checkmatedSide);
+    this.syncCelebrationMusic();
     this.persist();
   }
   private persist(): void {
@@ -287,6 +292,7 @@ export class AppComponent implements OnInit, OnDestroy {
       this.diagnostics.log('info', 'New computer game started.');
       this.stopEngine(); this.local = new Game(); this.selected = ''; this.flipped = this.human === 'black'; this.persist();
     });
+    this.syncCelebrationMusic();
     this.think();
   }
   play(coord: string): void {
@@ -316,6 +322,7 @@ export class AppComponent implements OnInit, OnDestroy {
       for (const move of moves) this.local.play(move);
       this.selected = ''; this.persist();
     });
+    this.syncCelebrationMusic();
     this.think();
   }
   resign(): void {
@@ -324,6 +331,7 @@ export class AppComponent implements OnInit, OnDestroy {
       if (this.mode === 'computer') { this.stopEngine(); this.local.result = opposite(this.human); this.persist(); }
       else this.network.send({ type: 'resign', room: this.roomId, match: this.matchId, parent: this.match!.head });
     });
+    this.syncCelebrationMusic();
   }
   chooseRoom(id: string): void {
     this.pendingTutorialResignation = undefined; this.roomId = id; this.matchId = ''; this.selected = '';
@@ -430,7 +438,7 @@ export class AppComponent implements OnInit, OnDestroy {
     this.diagnostics.log('info', `App started: version=${version}, host=${this.network.demo ? 'browser' : 'webxdc'}.`);
     try { this.sound.initialize(); }
     catch (error) { this.reportSound(error); }
-    try { this.music.initialize(); this.unlockMusic(); }
+    try { this.music.initialize(); }
     catch (error) {
       this.musicNotice = `Music unavailable: ${error instanceof Error ? error.message : String(error)}`;
       this.diagnostics.log('error', this.musicNotice);
