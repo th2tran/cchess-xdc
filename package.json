@@ -1,12 +1,12 @@
 {
   "name": "cchess-xdc",
-  "version": "1.0.1",
+  "version": "1.0.9",
   "description": "Chinese Chess for Web-XDC",
   "license": "MIT",
   "author": "th2tran",
   "type": "module",
   "scripts": {
-    "start": "npm run build && webxdc-dev run build",
+    "start": "ng build --configuration development && node scripts/package.mjs && webxdc-dev run build",
     "dev": "ng serve --host 0.0.0.0",
     "prebuild": "npm version patch --no-git-tag-version",
     "build": "ng build && node scripts/package.mjs",

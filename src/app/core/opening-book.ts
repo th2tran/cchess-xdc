@@ -17,13 +17,37 @@ const lines = [
   'h2e2 b9c7 h0g2 h9g7 i0h0 i9h9 c3c4 g6g5',
 ].map(line => line.split(' '));
 
+// Short continuations evaluated with Wukong at depth 4.
+const additionalLines = [
+  'h0g2 h7g7',
+  'h0g2 h9g7',
+  'h0g2 b9c7',
+  'h2e2 b7c7',
+  'h2e2 h7g7',
+  'h2e2 h7c7',
+  'c3c4 b7c7',
+  'c3c4 h9g7',
+  'c3c4 b9c7',
+  'g0e2 b9c7',
+  'g0e2 h9g7',
+  'g0e2 c6c5',
+  'g3g4 b7g7',
+  'g3g4 h7g7',
+  'g3g4 b9c7',
+  'b2c2 h7g7',
+  'b2c2 h7e7',
+  'b2g2 b7c7',
+  'b2g2 h7g7',
+].map(line => line.split(' '));
+
 function reflect(move: string): string {
   const files = 'abcdefghi';
   return files[8 - files.indexOf(move[0])] + move[1] +
     files[8 - files.indexOf(move[2])] + move[3];
 }
 
-const openings = [...lines, ...lines.map(line => line.map(reflect))];
+const originalOpenings = [...lines, ...additionalLines];
+const openings = [...originalOpenings, ...originalOpenings.map(line => line.map(reflect))];
 
 export function openingMoves(history: readonly string[]): string[] {
   return [...new Set(openings.flatMap(line =>

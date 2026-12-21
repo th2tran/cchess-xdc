@@ -14,7 +14,7 @@ export function searchMove(game: Game, level: Level, purpose: 'move' | 'hint'): 
     : 'This game has no legal moves.');
   const bookMoves = new Set(purpose === 'hint' && game.startedFromStandardPosition ? openingMoves(game.moves) : []);
   const bookCandidates = candidates.filter(({ move }) => bookMoves.has(game.engine.moveToString(move)));
-  const hintCandidates = bookCandidates.length ? bookCandidates : candidates;
+  const hintCandidates = bookCandidates.length > 1 ? bookCandidates : candidates;
   const { depth, milliseconds } = levels[level];
   game.engine.setTimeControl({ timeSet: 1, stopTime: Date.now() + milliseconds, stopped: 0, time: milliseconds });
   const move = game.engine.moveToString(purpose === 'hint'

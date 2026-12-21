@@ -58,6 +58,36 @@ describe('perpetual-check-safe hints', () => {
     expect(candidates).not.toContain('a3a4');
     expect(search.mock.calls[0][0]).toBe(6);
   });
+  it('searches all safe moves when only one opening-book move is available', () => {
+    const game = new Game(undefined, 1);
+    for (const move of ['h2e2', 'h9g7']) expect(game.play(move)).toBe(true);
+    const excluded = 'a3a4';
+    expect(game.legal).toContain(excluded);
+    vi.spyOn(game, 'perpetualCheckMoves', 'get').mockReturnValue([excluded]);
+    const search = vi.spyOn(game.engine, 'search').mockImplementation((_depth, candidates) => candidates![0]);
+
+    expect(game.legal).toContain(searchMove(game, 'advanced', 'hint'));
+    const candidates = search.mock.calls[0][1]!.map(move => game.engine.moveToString(move));
+    expect(candidates).toEqual(game.legal.filter(move => move !== excluded));
+    expect(candidates).toContain('h0g2');
+    expect(candidates).not.toContain(excluded);
+  });
+  it('can suggest different moves after an opening with one book continuation', () => {
+    const games = [new Game(undefined, 1), new Game(undefined, 1)];
+    for (const game of games) {
+      for (const move of ['h2e2', 'h9g7']) expect(game.play(move)).toBe(true);
+    }
+    const random = vi.spyOn(Math, 'random');
+    try {
+      const hints = games.map((game, i) => {
+        random.mockReturnValue(i ? 0.999 : 0);
+        const hint = searchMove(game, 'beginner', 'hint');
+        expect(game.legal).toContain(hint);
+        return hint;
+      });
+      expect(new Set(hints).size).toBe(2);
+    } finally { random.mockRestore(); }
+  });
   it.each([
     { fen: undefined, moves: ['a3a4'] },
     { fen: 'rnbakabnr/9/1c5c1/p1p1p1p1p/9/9/P1P1P1P1P/1C5C1/9/RNBAKABNR w - - 1 1', moves: [] },
