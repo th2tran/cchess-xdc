@@ -73,6 +73,25 @@ describe('SoundService', () => {
       expect(source.disconnect).toHaveBeenCalledOnce();
     }
   });
+  it('restores, persists, and applies the selected move sound volume', async () => {
+    preferences.set('xiangqi-sound-volume', '35');
+    const sound = TestBed.inject(SoundService);
+    sound.initialize();
+    expect(sound.volume()).toBe(35);
+    await sound.unlock();
+    const context = MockAudioContext.instances[0];
+    expect(context.gains[0].gain.setValueAtTime).toHaveBeenLastCalledWith(0.35, context.currentTime);
+
+    sound.setVolume(70);
+    expect(preferences.get('xiangqi-sound-volume')).toBe('70');
+    expect(context.gains[0].gain.setValueAtTime).toHaveBeenLastCalledWith(0.7, context.currentTime);
+    sound.toggle();
+    sound.setVolume(20);
+    expect(context.gains[0].gain.setValueAtTime).toHaveBeenLastCalledWith(0, context.currentTime);
+    sound.toggle();
+    expect(context.gains[0].gain.setValueAtTime).toHaveBeenLastCalledWith(0.2, context.currentTime);
+    expect(() => sound.setVolume(-1)).toThrow('Sound volume must be between 0 and 100.');
+  });
   it('schedules checkmate and celebration after the final move and cancels them on mute', async () => {
     const sound = TestBed.inject(SoundService);
     await sound.unlock();

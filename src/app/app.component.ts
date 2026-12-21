@@ -189,6 +189,8 @@ export class AppComponent implements OnInit, OnDestroy {
     this.attempt(() => { this.music.toggle(); this.musicNotice = ''; });
     if (this.music.enabled()) this.unlockMusic();
   }
+  setSoundVolume(volume: number): void { this.attempt(() => this.sound.setVolume(volume)); }
+  setMusicVolume(volume: number): void { this.attempt(() => this.music.setVolume(volume)); }
   setLogLevel(level: LogLevel, input: HTMLInputElement): void {
     this.attempt(() => this.diagnostics.setEnabled(level, input.checked));
     input.checked = this.diagnostics.enabled().includes(level);

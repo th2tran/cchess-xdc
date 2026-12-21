@@ -147,7 +147,8 @@ without ending the match.
 
 Move sounds are synthesized locally with Web Audio: a short knock for a move
 and a double knock for a capture. **Game settings → Sound on/off** saves
-your mute preference on this device. Sounds begin after a user interaction;
+your mute preference and the **Move sound volume** slider saves its level on
+this device. Sounds begin after a user interaction;
 restored history, hints, takebacks, and switching matches stay silent.
 Computer replies and newly confirmed moves in the currently viewed network
 match play sounds. No external audio files or network requests are needed.
@@ -156,10 +157,10 @@ are shown only when playing against the computer.
 
 The eight bundled background tracks play in shuffled cycles, without immediate repeats,
 and only during an active match. **Game settings → Music on/off** controls it
-independently of move sounds and saves the preference on this device. The tracks
-are packaged with the app and do not require a network connection. During
-tournament fireworks, victory music temporarily replaces the background playlist
-and respects the same music setting.
+independently of move sounds; the **Background music volume** slider and music
+preference are saved on this device. The tracks are packaged with the app and
+do not require a network connection. During tournament fireworks, victory music
+temporarily replaces the background playlist and respects the same music setting.
 
 **Game settings → Diagnostic log** records app, game, network, and audio
 events to help troubleshoot problems. Each logging level can be enabled or

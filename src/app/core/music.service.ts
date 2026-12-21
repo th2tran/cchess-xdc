@@ -12,10 +12,12 @@ const PLAYLIST = [
   './sounds/background_8.mp3',
 ] as const;
 const TOURNAMENT_VICTORY = './sounds/tournament-victory.mp3';
+const DEFAULT_VOLUME = 15;
 
 @Injectable({ providedIn: 'root' })
 export class MusicService implements OnDestroy {
   readonly enabled = signal(true);
+  readonly volume = signal(DEFAULT_VOLUME);
   readonly error = signal('');
   private readonly diagnostics = inject(DiagnosticsService);
   private context?: AudioContext;
@@ -34,12 +36,24 @@ export class MusicService implements OnDestroy {
 
   initialize(): void {
     const preference = localStorage.getItem('xiangqi-music');
+    const savedVolume = localStorage.getItem('xiangqi-music-volume');
     if (preference !== null && preference !== 'on' && preference !== 'off') {
       this.enabled.set(false);
       throw new Error('Invalid saved music preference.');
     }
+    if (savedVolume !== null && !/^(0|[1-9]\d?|100)$/.test(savedVolume)) {
+      throw new Error('Invalid saved music volume.');
+    }
     this.enabled.set(preference !== 'off');
+    if (savedVolume !== null) this.volume.set(Number(savedVolume));
     this.diagnostics.log('info', `Music ${this.enabled() ? 'enabled' : 'muted'}.`);
+  }
+
+  setVolume(volume: number): void {
+    if (!Number.isInteger(volume) || volume < 0 || volume > 100) throw new Error('Music volume must be between 0 and 100.');
+    localStorage.setItem('xiangqi-music-volume', String(volume));
+    this.volume.set(volume);
+    if (this.context && this.output) this.output.gain.setValueAtTime(volume / 100, this.context.currentTime);
   }
 
   toggle(): void {
@@ -94,7 +108,7 @@ export class MusicService implements OnDestroy {
     const context = this.context;
     if (!this.output) {
       const output = context.createGain();
-      output.gain.setValueAtTime(0.15, context.currentTime);
+      output.gain.setValueAtTime(this.volume() / 100, context.currentTime);
       output.connect(context.destination);
       this.output = output;
     }

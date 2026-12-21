@@ -1,11 +1,12 @@
 import { Injectable, inject, signal, type OnDestroy } from '@angular/core';
 import { DiagnosticsService } from './diagnostics.service';
 
-const MOVE_SOUND_GAIN = 0.5;
+const DEFAULT_VOLUME = 50;
 
 @Injectable({ providedIn: 'root' })
 export class SoundService implements OnDestroy {
   readonly enabled = signal(true);
+  readonly volume = signal(DEFAULT_VOLUME);
   private readonly diagnostics = inject(DiagnosticsService);
   private context?: AudioContext;
   private output?: GainNode;
@@ -16,9 +17,22 @@ export class SoundService implements OnDestroy {
 
   initialize(): void {
     const preference = localStorage.getItem('xiangqi-sound');
+    const savedVolume = localStorage.getItem('xiangqi-sound-volume');
     if (preference !== null && preference !== 'on' && preference !== 'off') throw new Error('Invalid saved sound preference.');
+    if (savedVolume !== null && !/^(0|[1-9]\d?|100)$/.test(savedVolume)) {
+      throw new Error('Invalid saved sound volume.');
+    }
     this.enabled.set(preference !== 'off');
+    if (savedVolume !== null) this.volume.set(Number(savedVolume));
     this.diagnostics.log('info', `Move sound ${this.enabled() ? 'enabled' : 'muted'}.`);
+  }
+  setVolume(volume: number): void {
+    if (!Number.isInteger(volume) || volume < 0 || volume > 100) throw new Error('Sound volume must be between 0 and 100.');
+    localStorage.setItem('xiangqi-sound-volume', String(volume));
+    this.volume.set(volume);
+    if (this.context && this.output) {
+      this.output.gain.setValueAtTime(this.enabled() ? volume / 100 : 0, this.context.currentTime);
+    }
   }
   toggle(): void {
     const enabled = !this.enabled();
@@ -29,7 +43,7 @@ export class SoundService implements OnDestroy {
       for (const source of this.sources) source.stop();
     }
     this.diagnostics.log('info', `Move sound ${enabled ? 'enabled' : 'muted'}.`);
-    if (this.context && this.output) this.output.gain.setValueAtTime(enabled ? MOVE_SOUND_GAIN : 0, this.context.currentTime);
+    if (this.context && this.output) this.output.gain.setValueAtTime(enabled ? this.volume() / 100 : 0, this.context.currentTime);
   }
   async unlock(): Promise<void> {
     if (!this.enabled()) return;
@@ -38,7 +52,7 @@ export class SoundService implements OnDestroy {
       this.context = new AudioContext();
       this.diagnostics.log('info', `Move audio context created: state=${this.context.state}, sampleRate=${this.context.sampleRate}.`);
       this.output = this.context.createGain();
-      this.output.gain.setValueAtTime(MOVE_SOUND_GAIN, this.context.currentTime);
+      this.output.gain.setValueAtTime(this.volume() / 100, this.context.currentTime);
       this.output.connect(this.context.destination);
     }
     const context = this.context;

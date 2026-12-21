@@ -116,6 +116,29 @@ test('background music stops outside an active match and has an independent save
   expect(await page.evaluate(() => window.musicStarts)).toBe(0);
 });
 
+test('sound and music volume sliders persist their values', async ({ page }) => {
+  await open(page);
+  await page.getByRole('button', { name: 'Game settings' }).click();
+  const soundVolume = page.getByRole('slider', { name: 'Move sound volume' });
+  const musicVolume = page.getByRole('slider', { name: 'Background music volume' });
+  await soundVolume.evaluate(input => {
+    const slider = input as HTMLInputElement;
+    slider.value = '37';
+    slider.dispatchEvent(new Event('input', { bubbles: true }));
+  });
+  await musicVolume.evaluate(input => {
+    const slider = input as HTMLInputElement;
+    slider.value = '64';
+    slider.dispatchEvent(new Event('input', { bubbles: true }));
+  });
+  await expect(soundVolume).toHaveValue('37');
+  await expect(musicVolume).toHaveValue('64');
+  await page.reload();
+  await page.getByRole('button', { name: 'Game settings' }).click();
+  await expect(page.getByRole('slider', { name: 'Move sound volume' })).toHaveValue('37');
+  await expect(page.getByRole('slider', { name: 'Background music volume' })).toHaveValue('64');
+});
+
 test('playlist reports a failed transition and retries the next track', async ({ page }) => {
   await page.route('**/sounds/background_2.mp3', route => route.fulfill({ status: 404 }));
   await monitorMusic(page);

@@ -14,6 +14,10 @@ class MockSource {
   stop = vi.fn();
   disconnect = vi.fn();
 }
+class MockGain {
+  gain = { setValueAtTime: vi.fn() };
+  connect = vi.fn();
+}
 class MockAudioContext {
   static instances: MockAudioContext[] = [];
   static holdResume = false;
@@ -24,13 +28,14 @@ class MockAudioContext {
   destination = {};
   sources: MockSource[] = [];
   buffers: MockBuffer[] = [];
+  gains: MockGain[] = [];
   resume = vi.fn(async () => {
     if (MockAudioContext.holdResume) await new Promise<void>(resolve => { MockAudioContext.finishResume = resolve; });
     this.state = 'running';
   });
   close = vi.fn(async () => { this.state = 'closed'; });
   constructor() { MockAudioContext.instances.push(this); }
-  createGain() { return { gain: { setValueAtTime: vi.fn() }, connect: vi.fn() }; }
+  createGain() { const gain = new MockGain(); this.gains.push(gain); return gain; }
   decodeAudioData = vi.fn(async (_data: ArrayBuffer) => {
     const buffer = new MockBuffer();
     this.buffers.push(buffer);
@@ -104,6 +109,23 @@ describe('MusicService', () => {
 
     music.setMatchActive(true);
     await vi.waitFor(() => expect(context.sources).toHaveLength(2));
+    music.ngOnDestroy();
+  });
+
+  it('restores, persists, and applies the selected music volume', async () => {
+    preferences.set('xiangqi-music-volume', '42');
+    const music = TestBed.inject(MusicService);
+    music.initialize();
+    expect(music.volume()).toBe(42);
+    music.setMatchActive(true);
+    const context = MockAudioContext.instances[0];
+    await vi.waitFor(() => expect(context.sources).toHaveLength(1));
+    expect(context.gains[0].gain.setValueAtTime).toHaveBeenLastCalledWith(0.42, context.currentTime);
+
+    music.setVolume(70);
+    expect(preferences.get('xiangqi-music-volume')).toBe('70');
+    expect(context.gains[0].gain.setValueAtTime).toHaveBeenLastCalledWith(0.7, context.currentTime);
+    expect(() => music.setVolume(101)).toThrow('Music volume must be between 0 and 100.');
     music.ngOnDestroy();
   });
 

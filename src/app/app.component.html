@@ -78,6 +78,14 @@
         Music {{ music.enabled() ? 'on' : 'off' }}
       </button>
     </div>
+    <label class="volume-setting"><span>Move sound volume <output>{{ sound.volume() }}%</output></span>
+      <input #soundVolume type="range" min="0" max="100" step="1" [value]="sound.volume()"
+        aria-label="Move sound volume" (input)="setSoundVolume(soundVolume.valueAsNumber)">
+    </label>
+    <label class="volume-setting"><span>Background music volume <output>{{ music.volume() }}%</output></span>
+      <input #musicVolume type="range" min="0" max="100" step="1" [value]="music.volume()"
+        aria-label="Background music volume" (input)="setMusicVolume(musicVolume.valueAsNumber)">
+    </label>
     <details class="diagnostics">
       <summary>Diagnostic log</summary>
       <p>Logs stay in memory until the app closes. Review them before sharing.</p>
