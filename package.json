@@ -1,6 +1,6 @@
 {
   "name": "cchess-xdc",
-  "version": "0.6.9",
+  "version": "0.6.11",
   "description": "Chinese Chess for Web-XDC",
   "license": "MIT",
   "author": "th2tran",
@@ -10,6 +10,7 @@
     "dev": "ng serve --host 0.0.0.0",
     "prebuild": "npm version patch --no-git-tag-version",
     "build": "ng build && node scripts/package.mjs",
+    "release": "bash scripts/release.sh",
     "test": "ng test --watch=false",
     "test:e2e": "playwright test"
   },

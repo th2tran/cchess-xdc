@@ -127,6 +127,13 @@ even if compilation fails. Successful builds write the new version to
 the version because it invokes the build.
 The game footer displays the version compiled from `package.json`.
 
+To publish the current build, install and authenticate the GitHub CLI (`gh`),
+commit and push the source and version changes used for the build, then run
+`npm run release`. It publishes `dist/cchess-xdc-<version>.xdc` as release
+`v<version>` with generated notes, targeting the current commit. It does not
+rebuild. If the tag already exists, GitHub uses its existing target instead;
+ensure it points to the intended commit before publishing.
+
 The build creates `build/` and the versioned `.xdc` archive in `dist/`. Attach the `.xdc` file to a
 normal Delta Chat chat and open it. For 1-on-1 games, one player invites another.
 For tournaments, create a room and have
