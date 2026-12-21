@@ -18,4 +18,11 @@ describe('ComputerSetupComponent', () => {
     await fixture.whenStable();
     expect(fixture.nativeElement.textContent).toContain('6-ply search');
   });
+
+  it('displays the supplied difficulty when first rendered', async () => {
+    const fixture = TestBed.createComponent(ComputerSetupComponent);
+    fixture.componentRef.setInput('level', 'intermediate');
+    await fixture.whenStable();
+    expect(fixture.nativeElement.querySelector('select').value).toBe('intermediate');
+  });
 });

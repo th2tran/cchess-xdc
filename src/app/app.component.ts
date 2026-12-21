@@ -33,6 +33,10 @@ export class AppComponent implements OnInit, OnDestroy {
   mode: Mode = 'computer';
   level: Level = 'beginner';
   human: Side = 'black';
+  launched = false;
+  computerSetupOpen = false;
+  launchLevel: Level = 'beginner';
+  launchSide: Side = 'black';
   local = new Game();
   selected = '';
   roomId = '';
@@ -59,7 +63,7 @@ export class AppComponent implements OnInit, OnDestroy {
 
   get room(): Room | undefined { return this.network.rooms.find(r => r.id === this.roomId); }
   get match(): Match | undefined { return this.room?.matches.find(m => m.id === this.matchId); }
-  get game(): Game | undefined { return this.mode === 'computer' ? this.local : this.match?.game; }
+  get game(): Game | undefined { return !this.launched ? undefined : this.mode === 'computer' ? this.local : this.match?.game; }
   get rooms(): Room[] { return this.network.rooms.filter(r => r.kind === this.mode); }
   get celebrating(): boolean {
     return this.mode === 'tournament' && !this.game && !this.tutorialOpen &&
@@ -208,7 +212,7 @@ export class AppComponent implements OnInit, OnDestroy {
     this.hint = ''; this.hintThinking = false;
   }
   think(): void {
-    if (!this.ready || this.mode !== 'computer' || this.local.result || this.local.turn === this.human || this.busy) return;
+    if (!this.launched || !this.ready || this.mode !== 'computer' || this.local.result || this.local.turn === this.human || this.busy) return;
     this.search('move');
   }
   requestHint(): void {
@@ -252,10 +256,21 @@ export class AppComponent implements OnInit, OnDestroy {
     this.diagnostics.log('info', `Game mode selected: ${mode}.`);
     this.unlockSound();
     this.tutorialOpen = false; this.pendingTutorialResignation = undefined;
-    this.stopEngine(); this.mode = mode; this.selected = ''; this.roomId = ''; this.matchId = '';
+    this.stopEngine(); this.launched = true; this.mode = mode; this.selected = ''; this.roomId = ''; this.matchId = '';
     this.syncCelebrationMusic();
     if (mode === 'tournament' && this.ready) this.attempt(() => this.network.discoverTournaments());
     this.render(); this.think();
+  }
+  startComputer(): void {
+    if (!this.ready) return;
+    this.attempt(() => {
+      if (this.launchSide !== this.human) this.local = new Game();
+      this.human = this.launchSide;
+      this.level = this.launchLevel;
+      this.flipped = this.human === 'black';
+      this.persist();
+    });
+    if (!this.error) this.selectMode('computer');
   }
   setLevel(value: Level): void {
     this.unlockSound();
@@ -449,6 +464,7 @@ export class AppComponent implements OnInit, OnDestroy {
       this.diagnostics.log('error', this.error);
     }
     this.diagnostics.log('info', 'App initialization complete.');
+    this.launchLevel = this.level; this.launchSide = this.human;
     this.ready = true; this.render();
     if (this.mode === 'tournament' && !this.error) this.attempt(() => this.network.discoverTournaments());
     if (!this.error) this.think();

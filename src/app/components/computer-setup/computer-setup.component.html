@@ -1,6 +1,6 @@
 <div class="setup">
   <label>Difficulty<select #difficulty [value]="level()" (change)="selectLevel(difficulty.value)">
-    @for (l of difficulties; track l) { <option [value]="l">{{ l[0].toUpperCase() + l.slice(1) }}</option> }
+    @for (l of difficulties; track l) { <option [value]="l" [selected]="l === level()">{{ l[0].toUpperCase() + l.slice(1) }}</option> }
   </select></label>
   <label>Your side<select #playerSide [value]="side()" (change)="selectSide(playerSide.value); playerSide.value = side()">
     <option value="red">Red · first move</option><option value="black">Black · second move</option>

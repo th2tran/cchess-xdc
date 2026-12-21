@@ -19,9 +19,13 @@ so either side faces the bottom.
 
 ### Game modes and controls
 
-- **Versus computer**: choose Beginner, Intermediate, or Advanced in **Game
-  settings**, and choose whether you play Red or Black. By default you play
-  Black at the bottom, and the computer plays Red's first move.
+Choose a mode or open **How to play** on the launchpad when the app opens.
+
+- **Versus computer**: choose Beginner, Intermediate, or Advanced and whether
+  you play Red or Black before starting. By default you play Black at the
+  bottom, and the computer plays Red's first move after you start. A saved game
+  resumes when you choose the same side; changing sides starts a new game.
+  Difficulty and side can also be changed later in **Game settings**.
 - **Network 1-on-1**: right-click a player in the network lobby and invite them.
   The recipient can accept or decline; accepting starts
   the match. Tap or click a player to open the invitation option on touch and

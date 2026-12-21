@@ -123,6 +123,10 @@ async function open(page: Page) {
   await expect(page.getByRole('button', { name: 'Versus computer', exact: true })).toBeVisible();
   await expect(page.getByText('Loading game and chat history…')).toHaveCount(0);
 }
+async function startComputer(page: Page) {
+  await page.getByRole('button', { name: 'Versus computer', exact: true }).click();
+  await page.getByRole('button', { name: 'Start playing' }).click();
+}
 async function useRedSide(page: Page) {
   await page.addInitScript(() => {
     if (!localStorage.getItem('xiangqi-solo')) {
@@ -152,7 +156,8 @@ async function move(page: Page, from: string, to: string) {
 }
 async function openTutorial(page: Page) {
   await page.evaluate(() => { window.confirm = () => true; });
-  await page.getByRole('button', { name: 'How to play', exact: true }).first().click();
+  await page.getByRole('button', { name: 'Tutorial', exact: true })
+    .or(page.getByRole('button', { name: 'How to play', exact: true })).first().click();
   await expect(page.locator('app-tutorial')).toBeVisible();
 }
 async function mockTutorialNetwork(page: Page, spectator = false) {
@@ -201,6 +206,7 @@ async function mockTutorialNetwork(page: Page, spectator = false) {
 test('opening the tutorial asks before ending a computer game', async ({ page }) => {
   await useRedSide(page);
   await open(page);
+  await startComputer(page);
   await move(page, 'a3', 'a4');
   await expect(page.locator('.moves li')).toHaveCount(2, { timeout: 10000 });
   const saved = await page.evaluate(() => localStorage.getItem('xiangqi-solo'));
@@ -321,15 +327,20 @@ test('tutorial practice moves the piece and restores each exercise when revisite
   await next.click();
   await back.click();
   await expect(square('e1')).toHaveAttribute('aria-label', 'e1 Red Chariot');
-  await expect(square('e5')).toHaveAttribute('aria-label', 'e5 empty, legal destination');
+  await expect(square('e5')).toHaveAttribute('aria-label', 'e5 empty');
   await expect(next).toBeDisabled();
   await square('e1').click();
+  await expect(square('e5')).toHaveAttribute('aria-label', 'e5 empty, legal destination');
   await square('e5').click();
   await next.click();
+  await expect(dialog.getByRole('heading', { name: 'Use the Horse carefully' })).toBeVisible();
+  await square('e1').click();
+  await square('g2').click();
   await next.click();
 
-  await expect(square('e5')).toHaveAttribute('aria-label', 'e5 Black Chariot, legal destination');
+  await expect(square('e5')).toHaveAttribute('aria-label', 'e5 Black Chariot');
   await square('e1').click();
+  await expect(square('e5')).toHaveAttribute('aria-label', 'e5 Black Chariot, legal destination');
   await square('e5').click();
   await expect(square('e1')).toHaveAttribute('aria-label', 'e1 empty');
   await expect(square('e5')).toHaveAttribute('aria-label', 'e5 Red Cannon');
@@ -345,6 +356,10 @@ test('tutorial piece glyphs fit inside their discs on desktop and mobile', async
     await open(page);
     await openTutorial(page);
     const dialog = page.locator('app-tutorial');
+    const practiceMoves = new Map<number, [string, string]>([
+      [2, ['e1', 'e5']], [3, ['e1', 'g2']], [4, ['e1', 'e5']],
+      [5, ['c0', 'e2']], [6, ['d0', 'e1']],
+    ]);
     for (let step = 0; step < 7; step++) {
       const pieces = await dialog.locator('app-chess-piece svg').evaluateAll(svgs => svgs.map(svg => {
         const text = svg.querySelector('text')!;
@@ -360,9 +375,10 @@ test('tutorial piece glyphs fit inside their discs on desktop and mobile', async
       for (const piece of pieces) {
         expect(piece.maxDistance, `${piece.glyph} should fit inside its disc`).toBeLessThan(piece.radius);
       }
-      if (step === 2 || step === 4) {
-        await dialog.locator('[data-square="e1"]').click();
-        await dialog.locator('[data-square="e5"]').click();
+      const move = practiceMoves.get(step);
+      if (move) {
+        await dialog.locator(`[data-square="${move[0]}"]`).click();
+        await dialog.locator(`[data-square="${move[1]}"]`).click();
       }
       await dialog.getByRole('button', { name: 'Next', exact: true }).click();
     }
@@ -372,6 +388,7 @@ test('tutorial piece glyphs fit inside their discs on desktop and mobile', async
 
 test('new computer games put Black at the bottom and let Red move first', async ({ page }) => {
   await open(page);
+  await startComputer(page);
   await expect(page.locator('.moves li:not(.empty)')).toHaveCount(1, { timeout: 10000 });
   await expect(page.locator('.moves li').first()).toContainText('Red');
   await expect(page.locator('.player-bar').last()).toContainText('BLACK');
@@ -399,6 +416,7 @@ test('computer play uses the worker, restores history, and remains usable on mob
   await page.setViewportSize({ width: 390, height: 844 });
   await useRedSide(page);
   await open(page);
+  await startComputer(page);
   const { version } = JSON.parse(readFileSync('package.json', 'utf8'));
   await expect(page).toHaveTitle('Chinese Chess');
   await expect(page.locator('.brand')).toContainText('Chinese Chess');
@@ -412,6 +430,7 @@ test('computer play uses the worker, restores history, and remains usable on mob
   await expect(page.locator('.move-path[data-side="red"]')).toHaveAttribute('data-move', 'a3a4');
   await expect(page.locator('.move-paths')).toHaveCSS('pointer-events', 'none');
   await page.reload();
+  await startComputer(page);
   await expect(page.locator('.moves li')).toHaveCount(2);
   await page.getByRole('button', { name: 'Take back', exact: true }).click();
   await page.getByRole('button', { name: /Match options/ }).click();
@@ -451,6 +470,7 @@ test('checkmate is obvious on the board and survives reload and rotation', async
   });
   await page.setViewportSize({ width: 360, height: 640 });
   await open(page);
+  await startComputer(page);
   await expect(page.locator('.mate-banner')).toHaveCount(0);
   await move(page, 'f1', 'f7');
   const banner = page.locator('.board .mate-banner');
@@ -463,6 +483,7 @@ test('checkmate is obvious on the board and survives reload and rotation', async
   await expect(page.locator('[data-square="f8"] svg text')).toHaveText('將');
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
   await page.reload();
+  await startComputer(page);
   await expect(banner).toContainText('Checkmate');
   await page.getByRole('button', { name: /Match options/ }).click();
   await page.getByRole('button', { name: 'Flip board', exact: true }).click();
@@ -483,6 +504,7 @@ test('captured pieces follow each player, rotation, restoration and takeback', a
   });
   await page.setViewportSize({ width: 360, height: 640 });
   await open(page);
+  await startComputer(page);
   const red = page.getByRole('group', { name: 'Pieces captured by Red', exact: true });
   const black = page.getByRole('group', { name: 'Pieces captured by Black', exact: true });
   await expect(red.getByRole('img', { name: 'black Horse' })).toBeVisible();
@@ -497,6 +519,7 @@ test('captured pieces follow each player, rotation, restoration and takeback', a
   await page.getByRole('button', { name: 'Flip board', exact: true }).click();
   await expect(page.locator('.captured-pieces').first()).toHaveAttribute('aria-label', 'Pieces captured by Red');
   await page.reload();
+  await startComputer(page);
   await expect(red.getByRole('img')).toHaveCount(1);
   await expect(black.getByRole('img')).toHaveCount(1);
   await page.getByRole('button', { name: 'Take back', exact: true }).click();
@@ -505,6 +528,7 @@ test('captured pieces follow each player, rotation, restoration and takeback', a
 
 test('two browser tabs can play a duel and restore it', async ({ context, page }) => {
   const peer = await context.newPage();
+  await useRedSide(page);
   await monitorSounds(page); await monitorSounds(peer);
   await open(page); await open(peer);
   await expect(page.getByRole('heading', { name: 'Connected peers' })).toBeVisible();
@@ -624,6 +648,7 @@ test('move sounds distinguish captures, stay silent for hints, and remember mute
   await useRedSide(page);
   await monitorSounds(page);
   await open(page);
+  await startComputer(page);
   expect(await soundStarts(page)).toBe(0);
   await move(page, 'a3', 'a4');
   await expect(page.locator('.moves li')).toHaveCount(2);
@@ -639,6 +664,7 @@ test('move sounds distinguish captures, stay silent for hints, and remember mute
   await expect(page.locator('.moves li')).toHaveCount(4);
   expect(await soundStarts(page)).toBe(2);
   await page.reload();
+  await startComputer(page);
   await page.getByRole('button', { name: 'Game settings', exact: true }).click();
   await expect(page.getByRole('button', { name: 'Enable move sounds', exact: true })).toBeVisible();
   expect(await soundStarts(page)).toBe(0);
@@ -663,6 +689,7 @@ test('move sounds distinguish captures, stay silent for hints, and remember mute
 test('computer hints highlight a legal move without playing it and reset with the game', async ({ page }) => {
   await useRedSide(page);
   await open(page);
+  await startComputer(page);
   const originalPieces = await page.locator('.cell.piece').evaluateAll(elements => elements.map(element => ({
     square: element.getAttribute('data-square'), glyph: element.textContent,
     background: getComputedStyle(element).backgroundImage, color: getComputedStyle(element).color,
@@ -839,6 +866,7 @@ test('board and match actions fit common phone and desktop viewports', async ({ 
   for (const viewport of [{ width: 360, height: 640 }, { width: 390, height: 844 }, { width: 1365, height: 768 }]) {
     await page.setViewportSize(viewport);
     await open(page);
+    await startComputer(page);
     await expect(page.locator('.board')).toBeInViewport({ ratio: 1 });
     await expect(page.getByRole('button', { name: 'Move hint', exact: true })).toBeInViewport({ ratio: 1 });
     const dimensions = await page.evaluate(() => ({

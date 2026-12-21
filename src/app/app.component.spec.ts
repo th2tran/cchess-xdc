@@ -16,7 +16,7 @@ class MockWorker {
     this.onmessage?.(new MessageEvent('message', { data: { id: this.request!.id, ...data } }));
   }
 }
-async function createApp(side?: Side) {
+async function createApp(side?: Side, launch = true) {
   const fixture = TestBed.createComponent(AppComponent);
   vi.spyOn(fixture.componentInstance.network, 'init').mockResolvedValue();
   vi.spyOn(fixture.componentInstance.sound, 'unlock').mockResolvedValue();
@@ -26,6 +26,7 @@ async function createApp(side?: Side) {
     fixture.componentInstance.flipped = side === 'black';
   }
   await fixture.whenStable();
+  if (launch) fixture.componentInstance.selectMode('computer');
   return fixture.componentInstance;
 }
 function memoryStorage(): Pick<Storage, 'getItem' | 'setItem'> {
@@ -41,6 +42,35 @@ describe('computer move hints', () => {
   });
   afterEach(() => vi.unstubAllGlobals());
 
+  it('waits on the launchpad before starting the computer and applies the chosen options', async () => {
+    const app = await createApp(undefined, false);
+    expect(app.ready).toBe(true);
+    expect(app.game).toBeUndefined();
+    expect(app.canPlay).toBe(false);
+    expect(MockWorker.instances).toHaveLength(0);
+    app.launchLevel = 'advanced';
+    app.launchSide = 'black';
+    app.startComputer();
+    expect(app.game).toBe(app.local);
+    expect(MockWorker.instances[0].request).toMatchObject({ moves: [], level: 'advanced', purpose: 'move' });
+  });
+  it('resumes a saved computer game or starts a new one when changing sides', async () => {
+    const saved = JSON.stringify({ moves: ['a3a4'], result: null, human: 'red', level: 'intermediate' });
+    localStorage.setItem('xiangqi-solo', saved);
+    const app = await createApp(undefined, false);
+    expect(localStorage.getItem('xiangqi-solo')).toBe(saved);
+    expect(app.launchSide).toBe('red');
+    expect(app.launchLevel).toBe('intermediate');
+    app.startComputer();
+    expect(app.local.moves).toEqual(['a3a4']);
+    expect(MockWorker.instances[0].request).toMatchObject({ moves: ['a3a4'], level: 'intermediate' });
+    const newApp = await createApp(undefined, false);
+    newApp.launchSide = 'black';
+    newApp.startComputer();
+    expect(newApp.local.moves).toEqual([]);
+    expect(newApp.human).toBe('black');
+    expect(MockWorker.instances[1].request).toMatchObject({ moves: [], level: 'intermediate' });
+  });
   it('requests tournament rooms when the tournament tab is selected', async () => {
     const app = await createApp('red');
     const discover = vi.spyOn(app.network, 'discoverTournaments').mockImplementation(() => {});

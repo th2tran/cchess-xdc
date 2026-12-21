@@ -118,3 +118,12 @@ dialog .moves{max-height:35dvh}
 .toast-heading{display:flex;align-items:start;gap:8px}
 .toast-heading p{flex:1}
 .toast-heading>button{padding:2px 8px;font-size:18px;line-height:1;background:transparent}
+.launchpad{max-width:900px;margin:36px auto}
+.launchpad h1{margin-bottom:8px}
+.launch-modes{display:grid;grid-template-columns:repeat(auto-fit,minmax(185px,1fr));gap:12px;margin:24px 0}
+.launch-modes button{text-align:left;padding:20px;min-height:110px}
+.launch-modes strong,.launch-modes span{display:block}
+.launch-modes span{color:#bac5b6;font-size:12px;line-height:1.5;margin-top:8px}
+.launch-setup h2{margin:0}
+.launch-setup .setup{padding:20px 0}
+@media(max-width:600px){.launchpad{margin:24px auto}.launch-modes{grid-template-columns:1fr}.launch-modes button{min-height:0;padding:14px 16px}.launch-setup .setup{align-items:stretch;flex-direction:column}.launch-setup .setup p{margin:0}}

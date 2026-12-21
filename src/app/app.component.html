@@ -3,7 +3,7 @@
   <div class="header-actions">
     @if (tutorialOpen) {
       <button (click)="closeTutorial()">Exit tutorial</button>
-    } @else {
+    } @else if (launched) {
       <button (click)="openTutorial()">How to play</button>
     }
     <button (click)="settingsDialog.showModal()">Game settings</button>
@@ -13,11 +13,13 @@
   </div>
 </header>
 <main>
-  <nav aria-label="Game mode">
-    @for (option of modes; track option.id) {
-      <button (click)="selectMode(option.id)" [class.active]="mode === option.id" [attr.aria-pressed]="mode === option.id">{{ option.label }}</button>
-    }
-  </nav>
+  @if (launched && !tutorialOpen) {
+    <nav aria-label="Game mode">
+      @for (option of modes; track option.id) {
+        <button (click)="selectMode(option.id)" [class.active]="mode === option.id" [attr.aria-pressed]="mode === option.id">{{ option.label }}</button>
+      }
+    </nav>
+  }
   <section class="panel connected-peers" aria-labelledby="connected-peers-title">
     <h2 id="connected-peers-title">Connected peers</h2>
     <div class="peer-list">
@@ -63,7 +65,7 @@
   @if (network.pending) { <p role="status" class="notice">Waiting for chat confirmation…</p> }
   <dialog #settingsDialog aria-labelledby="settings-title">
     <div class="dialog-heading"><h2 id="settings-title">Game settings</h2><button (click)="settingsDialog.close()" aria-label="Close game settings">×</button></div>
-    @if (mode === 'computer' && !tutorialOpen) {
+    @if (launched && mode === 'computer' && !tutorialOpen) {
       <app-computer-setup [level]="level" [side]="human" (levelChanged)="setLevel($event)" (sideChanged)="setSide($event)" />
     }
     <div class="actions dialog-actions">
@@ -100,7 +102,40 @@
       <ng-container *ngTemplateOutlet="lobby" />
     }
   </dialog>
-  @if (!tutorialOpen && mode !== 'computer' && !game) {
+  @if (!launched && !tutorialOpen) {
+    <section class="launchpad" aria-labelledby="launchpad-title">
+      <p class="eyebrow">WELCOME TO XIANGQI</p>
+      <h1 id="launchpad-title">Choose how to play</h1>
+      <p>Play against Wukong or challenge players in your chat.</p>
+      <div class="launch-modes">
+        <button aria-label="Versus computer" [class.chosen]="computerSetupOpen" [attr.aria-expanded]="computerSetupOpen"
+          aria-controls="launch-computer-setup" [disabled]="!ready" (click)="computerSetupOpen = !computerSetupOpen">
+          <strong>Versus computer</strong><span>Choose your difficulty and side</span>
+        </button>
+        <button aria-label="Network 1-on-1" [disabled]="!ready" (click)="selectMode('duel')">
+          <strong>Network 1-on-1</strong><span>Invite another player to a match</span>
+        </button>
+        <button aria-label="Network tournament" [disabled]="!ready" (click)="selectMode('tournament')">
+          <strong>Network tournament</strong><span>Join or create a round-robin tournament</span>
+        </button>
+        <button aria-label="Tutorial" (click)="openTutorial()">
+          <strong>Quick tutorial</strong><span>Learn the rules and practice your moves</span>
+        </button>
+      </div>
+      @if (computerSetupOpen) {
+        <div id="launch-computer-setup" class="panel launch-setup">
+          <h2>Versus computer</h2>
+          <app-computer-setup [level]="launchLevel" [side]="launchSide"
+            (levelChanged)="launchLevel = $event" (sideChanged)="launchSide = $event" />
+          @if (local.moves.length || local.result) {
+            <p>{{ launchSide === human ? 'Your saved game will resume.' : 'Changing sides starts a new game.' }}</p>
+          }
+          <button class="primary" (click)="startComputer()">Start playing</button>
+        </div>
+      }
+    </section>
+  }
+  @if (launched && !tutorialOpen && mode !== 'computer' && !game) {
     <ng-container *ngTemplateOutlet="lobby" />
   }
   <ng-template #lobby>
