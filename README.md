@@ -177,7 +177,11 @@ logs after reproducing the issue. Event traces include random event IDs,
 delivery sources, host update serials, and confirmation outcomes; they omit peer
 names and addresses. Other host error messages may contain additional details.
 
-Browser tests use Google Chrome at `/usr/bin/google-chrome` by default; set
+Unit tests run in headless Chromium via Vitest and Playwright. Install its browser
+with `npx playwright install chromium`, or set `CHROME_BIN` to an existing
+Chromium executable when running `npm test`.
+
+End-to-end tests use Google Chrome at `/usr/bin/google-chrome` by default; set
 `CHROME_PATH` to another Chromium executable. They serve the production build
 using Python 3, so run `npm run build` first.
 

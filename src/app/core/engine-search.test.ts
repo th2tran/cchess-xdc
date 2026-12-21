@@ -3,7 +3,9 @@ import { Game } from './game';
 import { searchMove } from './engine-search';
 
 describe('perpetual-check-safe hints', () => {
-  beforeEach(() => vi.stubGlobal('document', undefined));
+  beforeEach(() => {
+    for (const name of ['guiScore', 'guiDepth', 'guiPv', 'guiTime']) vi.stubGlobal(name, 0);
+  });
   afterEach(() => vi.unstubAllGlobals());
 
   it.each([

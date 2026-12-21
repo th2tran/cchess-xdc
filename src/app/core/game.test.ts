@@ -157,7 +157,7 @@ describe('Wukong rules integration', () => {
     const game = new Game(undefined, 1);
     const config = levels[level];
     game.engine.setTimeControl({ timeSet: 1, stopTime: Date.now() + config.milliseconds, time: config.milliseconds, stopped: 0 });
-    vi.stubGlobal('document', undefined);
+    for (const name of ['guiScore', 'guiDepth', 'guiPv', 'guiTime']) vi.stubGlobal(name, 0);
     try {
       expect(game.legal).toContain(game.engine.moveToString(game.engine.search(config.depth)));
     } finally { vi.unstubAllGlobals(); }

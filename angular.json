@@ -31,7 +31,7 @@
         },
         "test": {
           "builder": "@angular/build:unit-test",
-          "options": { "tsConfig": "tsconfig.spec.json", "runner": "vitest" }
+          "options": { "tsConfig": "tsconfig.spec.json", "runner": "vitest", "browsers": ["ChromiumHeadless"] }
         },
         "serve": {
           "builder": "@angular/build:dev-server",
