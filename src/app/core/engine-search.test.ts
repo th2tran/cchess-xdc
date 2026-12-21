@@ -44,6 +44,29 @@ describe('perpetual-check-safe hints', () => {
       expect(random).not.toHaveBeenCalled();
     } finally { random.mockRestore(); }
   });
+  it('searches matching opening-book moves for hints', () => {
+    const game = new Game(undefined, 1);
+    const search = vi.spyOn(game.engine, 'search').mockImplementation((_depth, moves) => moves![0]);
+    const hint = searchMove(game, 'advanced', 'hint');
+    const candidates = search.mock.calls[0][1]!.map(move => game.engine.moveToString(move));
+    expect(game.legal).toContain(hint);
+    expect(candidates).toContain('h2e2');
+    expect(candidates).toContain('b2e2');
+    expect(candidates).toContain('h0g2');
+    expect(candidates).not.toContain('a3a4');
+    expect(search.mock.calls[0][0]).toBe(6);
+  });
+  it.each([
+    { fen: undefined, moves: ['a3a4'] },
+    { fen: 'rnbakabnr/9/1c5c1/p1p1p1p1p/9/9/P1P1P1P1P/1C5C1/9/RNBAKABNR w - - 1 1', moves: [] },
+  ])('searches all safe moves outside the opening book', ({ fen, moves }) => {
+    const game = new Game(fen, 1);
+    for (const move of moves) expect(game.play(move)).toBe(true);
+    const legal = game.legal;
+    const search = vi.spyOn(game.engine, 'search').mockImplementation((_depth, candidates) => candidates![0]);
+    expect(legal).toContain(searchMove(game, 'beginner', 'hint'));
+    expect(search.mock.calls[0][1]!.map(move => game.engine.moveToString(move))).toEqual(legal);
+  });
   it('enforces root allowlists across iterative deepening and successive searches', () => {
     const game = new Game(undefined, 1);
     const legal = game.engine.generateLegalMoves();

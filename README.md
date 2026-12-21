@@ -207,10 +207,14 @@ difficulty. Computer moves still use the selected difficulty. Both squares are h
 is selected so you can click the destination to play it. Hints never play moves
 automatically; they are available only on your turn and clear after a move,
 takeback, difficulty change, new game, or mode change.
-Each hint randomly selects from moves evaluated within half a pawn of the best
-move at the last completed search depth. Forced mates are only mixed with moves
-having the same mate score, so repeated hints can vary without deliberately
-giving up a decisive advantage.
+Each hint randomly selects from searched moves evaluated within half a pawn of
+the best searched move at the last completed search depth. Forced mates are
+only mixed with moves having the same mate score.
+
+For the first four moves per side, hints search matching continuations from a
+small sample of Wukong's opening book (including reflected lines). If the game
+leaves this sample, hints search all legal, safe moves as usual. Computer moves
+do not use the opening book.
 
 Hints exclude checking moves that return to a previously seen position when
 every intervening move by that player was also a check. Wukong searches the

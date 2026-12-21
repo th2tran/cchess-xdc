@@ -19,6 +19,7 @@ export const coordinate = (file: number, rank: number) => `${'abcdefghi'[file]}$
 
 export class Game {
   readonly engine: Wukong;
+  readonly startedFromStandardPosition: boolean;
   moves: string[] = [];
   readonly captured: Record<Side, number[]> = { red: [], black: [] };
   lastMoveCaptured = false;
@@ -30,6 +31,7 @@ export class Game {
 
   constructor(fen?: string, hashMb = 0) {
     this.engine = Engine(hashMb);
+    this.startedFromStandardPosition = fen === undefined || fen === this.engine.START_FEN;
     this.engine.setBoard(fen ?? this.engine.START_FEN);
     this.recordPosition();
     this.updateResult();
